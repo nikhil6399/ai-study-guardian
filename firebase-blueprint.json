@@ -1,0 +1,123 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "Student User Account & Profile",
+      "description": "Authenticated student account metadata and academic profile stored in Cloud Firestore. Passwords and personal Gemini API keys are strictly prohibited from this entity.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID matching the document ID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Student display name."
+        },
+        "email": {
+          "type": "string",
+          "description": "Verified student email address from Firebase Auth."
+        },
+        "registrationDate": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the student first registered (FieldValue.serverTimestamp())."
+        },
+        "accountStatus": {
+          "type": "string",
+          "enum": ["ACTIVE", "SUSPENDED"],
+          "description": "Account activation status controlled exclusively by server/admin."
+        },
+        "classLevel": {
+          "type": "string",
+          "description": "Student academic class or level (e.g., CLASS_12, DROPPER)."
+        },
+        "examTarget": {
+          "type": "string",
+          "description": "Primary target exam (e.g., JEE_MAIN, NEET_UG)."
+        },
+        "dailyAvailableHours": {
+          "type": "number",
+          "description": "Daily study hour goal."
+        },
+        "targetExamDateEpochDay": {
+          "type": "integer",
+          "description": "Target exam date as epoch day."
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "description": "Preferred AI tutor explanation language."
+        },
+        "preferredStudyTime": {
+          "type": "string",
+          "description": "Preferred daily study time window."
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether student profile onboarding is complete."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Document creation server timestamp (FieldValue.serverTimestamp())."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last update server timestamp (FieldValue.serverTimestamp())."
+        }
+      },
+      "required": [
+        "uid",
+        "name",
+        "email",
+        "registrationDate",
+        "accountStatus",
+        "classLevel",
+        "examTarget",
+        "dailyAvailableHours",
+        "targetExamDateEpochDay",
+        "preferredLanguage",
+        "preferredStudyTime",
+        "onboardingCompleted",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "Owner Admin Allowlist Record",
+      "description": "Server-provisioned admin record authorizing owner access to the Admin Dashboard. Client writes are strictly forbidden.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the application owner."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner"],
+          "description": "Fixed owner role."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin access was granted."
+        }
+      },
+      "required": ["uid", "role"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserAccount"
+      },
+      "description": "Per-student account & academic profile isolated to the owning Firebase UID and authorized owner admins."
+    },
+    "/admins/{adminUid}": {
+      "schema": {
+        "$ref": "#/entities/AdminRecord"
+      },
+      "description": "Read-only owner-admin authorization records managed outside the Android client."
+    }
+  }
+}

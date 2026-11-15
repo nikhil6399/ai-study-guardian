@@ -1,0 +1,6 @@
+{
+  "name": "AI Study Guardian",
+  "description": "AI-powered study protection, student-controlled scheduling, distraction blocker, and Gemini study coach for JEE, NEET, and Board exam students.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

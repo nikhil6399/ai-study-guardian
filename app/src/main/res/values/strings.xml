@@ -1,0 +1,13 @@
+<resources>
+    <string name="app_name">AI Study Guardian</string>
+    <string name="accessibility_service_label">AI Study Guardian Focus Shield</string>
+    <string name="accessibility_service_description">Helps protect your scheduled study sessions by detecting distracting apps and short-video feeds (such as YouTube Shorts, Instagram Reels, and Facebook Reels) using on-device accessibility UI signals. Screen text is processed locally in memory and is never recorded or automatically uploaded.</string>
+    <string name="channel_focus_timer_name">Focus Timer &amp; Protection</string>
+    <string name="channel_focus_timer_desc">Ongoing focus countdown and active study protection status</string>
+    <string name="channel_schedule_name">Study Schedule &amp; Reminders</string>
+    <string name="channel_schedule_desc">Upcoming study sessions, breaks, and missed session alerts</string>
+    <string name="study_music_title">Study Music</string>
+    <string name="study_music_subtitle">Distraction-free focus soundscapes &amp; local audio</string>
+    <string name="select_local_music">Select Local Music</string>
+    <string name="stop_music">Stop Music</string>
+</resources>

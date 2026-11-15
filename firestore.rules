@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Server-managed admin allowlist (client writes strictly denied on /admins)
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // --- Validation Helpers ---
+    function isValidUserAccount(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+             data.classLevel is string && data.classLevel.size() >= 1 && data.classLevel.size() <= 50 &&
+             data.examTarget is string && data.examTarget.size() >= 1 && data.examTarget.size() <= 50 &&
+             data.dailyAvailableHours is number && data.dailyAvailableHours >= 0.5 && data.dailyAvailableHours <= 24 &&
+             data.targetExamDateEpochDay is int &&
+             data.preferredLanguage is string && data.preferredLanguage.size() >= 1 && data.preferredLanguage.size() <= 40 &&
+             data.preferredStudyTime is string && data.preferredStudyTime.size() >= 1 && data.preferredStudyTime.size() <= 40 &&
+             data.onboardingCompleted is bool &&
+             data.registrationDate is timestamp && data.registrationDate <= request.time &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time &&
+             !('password' in data) &&
+             !('geminiApiKey' in data) &&
+             !('apiKey' in data) &&
+             !('isAdmin' in data) &&
+             !('role' in data);
+    }
+
+    // --- /users/{userId} ---
+    // Students can get/create/update/delete ONLY their own document (cannot alter accountStatus).
+    // Admins can list, inspect, activate/suspend, and delete student accounts.
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       incoming().keys().hasAll([
+                         'uid', 'name', 'email', 'registrationDate', 'accountStatus',
+                         'classLevel', 'examTarget', 'dailyAvailableHours',
+                         'targetExamDateEpochDay', 'preferredLanguage', 'preferredStudyTime',
+                         'onboardingCompleted', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'name', 'email', 'registrationDate', 'accountStatus',
+                         'classLevel', 'examTarget', 'dailyAvailableHours',
+                         'targetExamDateEpochDay', 'preferredLanguage', 'preferredStudyTime',
+                         'onboardingCompleted', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserAccount(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserAccount(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().registrationDate == existing().registrationDate &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Action: Admin account status / management update
+                         (
+                           isAdmin() &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'accountStatus', 'name', 'classLevel', 'examTarget',
+                             'dailyAvailableHours', 'targetExamDateEpochDay',
+                             'preferredLanguage', 'preferredStudyTime',
+                             'onboardingCompleted', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action: Student self-profile update (only while ACTIVE, cannot alter accountStatus)
+                         (
+                           request.auth.uid == userId &&
+                           existing().accountStatus == 'ACTIVE' &&
+                           incoming().accountStatus == existing().accountStatus &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'email', 'classLevel', 'examTarget',
+                             'dailyAvailableHours', 'targetExamDateEpochDay',
+                             'preferredLanguage', 'preferredStudyTime',
+                             'onboardingCompleted', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // --- /admins/{adminUid} ---
+    // Users may check only their own UID doc to verify admin status.
+    // All listing and client writes are strictly denied to prevent self-promotion.
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && request.auth.uid == adminUid;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}
