@@ -149,7 +149,11 @@ dependencies {
 tasks.withType<Test> {
   failFast = true
   timeout.set(Duration.ofMinutes(2))
+  providers.systemProperty("firebase.emulators.enabled").orNull?.let {
+    systemProperty("firebase.emulators.enabled", it)
+  }
   testLogging {
     events("passed", "failed", "skipped")
+    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
   }
 }

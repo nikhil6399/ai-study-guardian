@@ -46,7 +46,10 @@ abstract class FirestoreEmulatorTestBase {
 
     @Before
     open fun setUpFirebase() {
-        val emulatorsAvailable = isEmulatorListening(AUTH_PORT) && isEmulatorListening(FIRESTORE_PORT)
+        val emulatorsEnabled = System.getProperty("firebase.emulators.enabled", "true") != "false"
+        val emulatorsAvailable = emulatorsEnabled &&
+            isEmulatorListening(AUTH_PORT) &&
+            isEmulatorListening(FIRESTORE_PORT)
         Assume.assumeTrue(
             "Firebase local emulators on ports $AUTH_PORT and $FIRESTORE_PORT are not running in this environment. Skipping emulator-backed rule test.",
             emulatorsAvailable
@@ -85,7 +88,9 @@ abstract class FirestoreEmulatorTestBase {
 
     @After
     open fun tearDownFirebase() {
-        auth.signOut()
+        if (::auth.isInitialized) {
+            auth.signOut()
+        }
     }
 
     // Local unit test helper ONLY (under app/src/test/). In app/src/main/ user login
