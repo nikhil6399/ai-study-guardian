@@ -264,9 +264,9 @@ class AuthSessionViewModel(
                 authError.value = e.localizedMessage ?: "Google Sign-In failed. Please try again."
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                Log.e(AUTH_TAG, "Firebase Google Sign-In failed", e)
-                authError.value = e.localizedMessage ?: "Authentication failed. Please try again."
+            } catch (t: Throwable) {
+                Log.e(AUTH_TAG, "Firebase Google Sign-In failed", t)
+                authError.value = t.localizedMessage ?: "Authentication failed. Please try again."
             } finally {
                 authBusy.value = false
             }
@@ -295,8 +295,8 @@ class AuthSessionViewModel(
                 handleCredentialResponse(firebaseAuth, response.credential)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                Log.d(AUTH_TAG, "Silent sign-in skipped: ${e.javaClass.simpleName}")
+            } catch (t: Throwable) {
+                Log.d(AUTH_TAG, "Silent sign-in skipped: ${t.javaClass.simpleName}")
             }
         }
     }

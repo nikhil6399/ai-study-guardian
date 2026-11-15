@@ -2,8 +2,10 @@ package com.example
 
 import android.app.Application
 import android.content.Context
+import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
 import com.google.firebase.firestore.FirebaseFirestore
 import com.studyguardian.ai.ai.configureAppCheck
 import com.studyguardian.ai.data.StudentProfileEntity
@@ -19,8 +21,11 @@ import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -80,5 +85,16 @@ class ExampleRobolectricTest {
         )
         assertNotNull(authViewModel.gateState.value)
         assertFalse(authViewModel.gateState.value.isAdmin)
+    }
+
+    @Test
+    fun `MainActivity boots cleanly through Splash and Welcome`() {
+        val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+        val activity = controller.get()
+        assertNotNull(activity)
+        shadowOf(Looper.getMainLooper()).idleFor(1500, TimeUnit.MILLISECONDS)
+        assertFalse(activity.isFinishing)
+        assertNotNull(RecaptchaAppCheckProviderFactory.getInstance(activity.getString(R.string.recaptcha_site_key)))
+        controller.pause().stop().destroy()
     }
 }

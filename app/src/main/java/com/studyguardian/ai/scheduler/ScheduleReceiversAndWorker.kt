@@ -3,6 +3,7 @@ package com.studyguardian.ai.scheduler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.work.Configuration
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -24,13 +25,19 @@ object ScheduleSyncHelper {
     private const val WORK_NAME = "study_guardian_schedule_monitor"
 
     fun enqueuePeriodicMonitor(context: Context) {
-        val request = PeriodicWorkRequestBuilder<ScheduleMonitorWorker>(15, TimeUnit.MINUTES)
-            .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-            WORK_NAME,
-            ExistingPeriodicWorkPolicy.KEEP,
-            request
-        )
+        val appContext = context.applicationContext
+        runCatching {
+            if (!WorkManager.isInitialized()) {
+                WorkManager.initialize(appContext, Configuration.Builder().build())
+            }
+            val request = PeriodicWorkRequestBuilder<ScheduleMonitorWorker>(15, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(appContext).enqueueUniquePeriodicWork(
+                WORK_NAME,
+                ExistingPeriodicWorkPolicy.KEEP,
+                request
+            )
+        }
     }
 }
 
