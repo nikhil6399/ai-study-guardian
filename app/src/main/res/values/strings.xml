@@ -10,4 +10,8 @@
     <string name="study_music_subtitle">Distraction-free focus soundscapes &amp; local audio</string>
     <string name="select_local_music">Select Local Music</string>
     <string name="stop_music">Stop Music</string>
+    <string name="channel_alarm_name">Study Alarms</string>
+    <string name="channel_alarm_desc">Scheduled study wake-up and session alarms</string>
+    <string name="alarms_title">Study Alarms</string>
+    <string name="alarms_subtitle">Exact local alarms • Works offline without login</string>
 </resources>

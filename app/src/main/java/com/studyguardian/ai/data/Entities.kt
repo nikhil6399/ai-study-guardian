@@ -133,3 +133,19 @@ data class MissedSessionEntity(
     val reason: String = "No recorded study activity during scheduled window",
     val acknowledged: Boolean = false
 )
+
+@Entity(tableName = "study_alarms")
+data class StudyAlarmEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val title: String,
+    val subjectName: String = "General Study",
+    val hour: Int, // 0..23
+    val minute: Int, // 0..59
+    val repeatDaysMask: Int = 0, // Bit 0 = Mon .. Bit 6 = Sun; 0 = One-time alarm
+    val isEnabled: Boolean = true,
+    val vibrate: Boolean = true,
+    val soundEnabled: Boolean = true,
+    val snoozeMinutes: Int = 5,
+    val autoStartFocusTimer: Boolean = false,
+    val createdAtMillis: Long = System.currentTimeMillis()
+)

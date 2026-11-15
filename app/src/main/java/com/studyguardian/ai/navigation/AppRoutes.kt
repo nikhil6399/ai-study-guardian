@@ -23,4 +23,5 @@ sealed interface AppRoute {
     @Serializable data object AdminDashboard : AppRoute
     @Serializable data object Privacy : AppRoute
     @Serializable data object PermissionsGuide : AppRoute
+    @Serializable data object StudyAlarms : AppRoute
 }

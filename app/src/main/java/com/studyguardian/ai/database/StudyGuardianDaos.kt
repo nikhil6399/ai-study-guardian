@@ -13,6 +13,7 @@ import com.studyguardian.ai.data.ExamCountdownEntity
 import com.studyguardian.ai.data.MissedSessionEntity
 import com.studyguardian.ai.data.ScheduleSessionEntity
 import com.studyguardian.ai.data.StudentProfileEntity
+import com.studyguardian.ai.data.StudyAlarmEntity
 import com.studyguardian.ai.data.StudyLogEntity
 import com.studyguardian.ai.data.StudyPlanEntity
 import com.studyguardian.ai.data.SubjectEntity
@@ -198,5 +199,29 @@ interface MissedSessionDao {
     suspend fun acknowledge(id: Long)
 
     @Query("DELETE FROM missed_sessions")
+    suspend fun clearAll()
+}
+
+@Dao
+interface AlarmDao {
+    @Query("SELECT * FROM study_alarms ORDER BY hour ASC, minute ASC, id ASC")
+    fun observeAlarms(): Flow<List<StudyAlarmEntity>>
+
+    @Query("SELECT * FROM study_alarms ORDER BY hour ASC, minute ASC, id ASC")
+    suspend fun getAlarmsOnce(): List<StudyAlarmEntity>
+
+    @Query("SELECT * FROM study_alarms WHERE id = :id LIMIT 1")
+    suspend fun getAlarmById(id: Long): StudyAlarmEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAlarm(alarm: StudyAlarmEntity): Long
+
+    @Query("UPDATE study_alarms SET isEnabled = :enabled WHERE id = :id")
+    suspend fun setAlarmEnabled(id: Long, enabled: Boolean)
+
+    @Query("DELETE FROM study_alarms WHERE id = :id")
+    suspend fun deleteAlarmById(id: Long)
+
+    @Query("DELETE FROM study_alarms")
     suspend fun clearAll()
 }

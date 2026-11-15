@@ -79,7 +79,7 @@ class GuardianPreferences(private val context: Context) {
     }
 
     val guestModeFlow: Flow<Boolean> = context.guardianDataStore.data.map { prefs ->
-        prefs[Keys.GUEST_MODE_ENABLED] ?: false
+        prefs[Keys.GUEST_MODE_ENABLED] ?: true
     }
 
     suspend fun setGuestMode(enabled: Boolean) {

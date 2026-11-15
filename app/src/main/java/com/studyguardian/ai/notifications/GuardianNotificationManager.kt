@@ -19,10 +19,12 @@ object GuardianNotificationManager {
 
     const val CHANNEL_FOCUS = "channel_focus_timer"
     const val CHANNEL_SCHEDULE = "channel_study_schedule"
+    const val CHANNEL_ALARM = "channel_study_alarms"
     const val NOTIF_ID_FOREGROUND = 1001
     const val NOTIF_ID_TIMER_DONE = 1002
     const val NOTIF_ID_SCHEDULE = 1003
     const val NOTIF_ID_MISSED = 1004
+    const val NOTIF_ID_ALARM = 1005
 
     fun ensureChannels(context: Context) {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -43,8 +45,20 @@ object GuardianNotificationManager {
             description = context.getString(R.string.channel_schedule_desc)
         }
 
+        val alarmChannel = NotificationChannel(
+            CHANNEL_ALARM,
+            context.getString(R.string.channel_alarm_name),
+            NotificationManager.IMPORTANCE_HIGH
+        ).apply {
+            description = context.getString(R.string.channel_alarm_desc)
+            setSound(null, null)
+            enableVibration(false)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+
         nm.createNotificationChannel(focusChannel)
         nm.createNotificationChannel(scheduleChannel)
+        nm.createNotificationChannel(alarmChannel)
     }
 
     fun hasNotificationPermission(context: Context): Boolean {
@@ -116,6 +130,57 @@ object GuardianNotificationManager {
             NotificationManagerCompat.from(context).notify(notificationId, notification)
         } catch (_: SecurityException) {
             // Permission was revoked concurrently; ignore safely
+        }
+    }
+
+    fun postAlarmNotification(
+        context: Context,
+        alarmId: Long,
+        title: String,
+        subjectName: String,
+        snoozeMinutes: Int,
+        fullScreenIntent: PendingIntent,
+        dismissIntent: PendingIntent,
+        snoozeIntent: PendingIntent
+    ) {
+        if (!hasNotificationPermission(context)) return
+        ensureChannels(context)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ALARM)
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("Study Alarm: $title")
+            .setContentText("Subject: $subjectName • Tap to open alarm")
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setFullScreenIntent(fullScreenIntent, true)
+            .setContentIntent(fullScreenIntent)
+            .addAction(0, "Dismiss", dismissIntent)
+            .addAction(0, "Snooze ${snoozeMinutes}m", snoozeIntent)
+            .build()
+
+        val canPost = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        if (!canPost) return
+
+        try {
+            NotificationManagerCompat.from(context).notify(NOTIF_ID_ALARM + (alarmId % 500).toInt(), notification)
+        } catch (_: SecurityException) {
+            // Permission revoked concurrently
+        }
+    }
+
+    fun cancelAlarmNotifications(context: Context, alarmId: Long = -1L) {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+        if (alarmId >= 0L) {
+            nm.cancel(NOTIF_ID_ALARM + (alarmId % 500).toInt())
+        } else {
+            nm.cancel(NOTIF_ID_ALARM)
         }
     }
 }

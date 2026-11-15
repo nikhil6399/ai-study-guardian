@@ -62,6 +62,7 @@ import com.studyguardian.ai.ui.screens.ProfileScreen
 import com.studyguardian.ai.ui.screens.ScheduleManagerScreen
 import com.studyguardian.ai.ui.screens.SettingsScreen
 import com.studyguardian.ai.ui.screens.SmartProtectionScreen
+import com.studyguardian.ai.ui.screens.StudyAlarmsScreen
 import com.studyguardian.ai.ui.screens.StudyMusicScreen
 import com.studyguardian.ai.ui.screens.StudyPlannerScreen
 import com.studyguardian.ai.ui.screens.SubjectManagerScreen
@@ -76,6 +77,7 @@ import com.studyguardian.ai.viewmodel.GuardianViewModelFactory
 import com.studyguardian.ai.viewmodel.PlannerViewModel
 import com.studyguardian.ai.viewmodel.ProfileSettingsViewModel
 import com.studyguardian.ai.viewmodel.ScheduleViewModel
+import com.studyguardian.ai.viewmodel.AlarmViewModel
 import com.studyguardian.ai.viewmodel.SessionGateState
 import com.studyguardian.ai.viewmodel.StudyMusicViewModel
 
@@ -342,6 +344,13 @@ fun StudyGuardianAppShell(
                         }
                         composable<AppRoute.PermissionsGuide> {
                             PermissionsGuideScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.StudyAlarms> {
+                            val vm: AlarmViewModel = viewModel(key = "alarm_$uidKey", factory = factory)
+                            StudyAlarmsScreen(
+                                viewModel = vm,
                                 onBack = { navController.popBackStack() }
                             )
                         }

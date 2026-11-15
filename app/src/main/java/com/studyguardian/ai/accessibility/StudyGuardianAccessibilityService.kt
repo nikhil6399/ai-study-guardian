@@ -44,7 +44,7 @@ class StudyGuardianAccessibilityService : AccessibilityService() {
         if (pkg == packageName || pkg == "com.android.systemui" || pkg.contains("launcher")) return
 
         val now = System.currentTimeMillis()
-        if (now - lastCheckMillis < 450L) return
+        if (now - lastCheckMillis < 150L) return
         lastCheckMillis = now
 
         // Snapshot accessible text & viewIds locally in memory before async work

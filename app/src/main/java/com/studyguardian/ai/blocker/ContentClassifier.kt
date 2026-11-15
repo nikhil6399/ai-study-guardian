@@ -21,7 +21,13 @@ object ShortsReelsDetector {
         "shorts_player",
         "reel_recycler",
         "youtube shorts",
-        "shorts"
+        "shorts",
+        "short",
+        "reel",
+        "reels",
+        "browse_feed_shorts",
+        "rich_grid_renderer",
+        "shelf_renderer"
     )
 
     private val instagramReelIndicators = listOf(

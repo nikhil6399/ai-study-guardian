@@ -15,6 +15,7 @@ import com.studyguardian.ai.data.GuardianSettingsState
 import com.studyguardian.ai.data.MissedSessionEntity
 import com.studyguardian.ai.data.ScheduleSessionEntity
 import com.studyguardian.ai.data.StudentProfileEntity
+import com.studyguardian.ai.data.StudyAlarmEntity
 import com.studyguardian.ai.data.StudyLogEntity
 import com.studyguardian.ai.data.StudyPlanEntity
 import com.studyguardian.ai.data.SubjectEntity
@@ -43,6 +44,7 @@ class GuardianRepository(
     val plansFlow: Flow<List<StudyPlanEntity>> = db.studyPlanDao().observePlans()
     val aiMessagesFlow: Flow<List<AiChatMessageEntity>> = db.aiChatDao().observeMessages()
     val missedSessionsFlow: Flow<List<MissedSessionEntity>> = db.missedSessionDao().observeMissedSessions()
+    val alarmsFlow: Flow<List<StudyAlarmEntity>> = db.alarmDao().observeAlarms()
     val settingsFlow: Flow<GuardianSettingsState> = preferences.settingsFlow
     val timerFlow: Flow<FocusTimerUiState> = preferences.timerFlow
     val guestModeFlow: Flow<Boolean> = preferences.guestModeFlow
@@ -285,6 +287,22 @@ class GuardianRepository(
         snapshot: StudyAnalyticsSnapshot
     ): Flow<AiStreamChunk> = aiService.generateWeeklyReportStream(profile, subjects, snapshot)
 
+    suspend fun upsertAlarm(alarm: StudyAlarmEntity): Long {
+        return db.alarmDao().upsertAlarm(alarm)
+    }
+
+    suspend fun setAlarmEnabled(id: Long, enabled: Boolean) {
+        db.alarmDao().setAlarmEnabled(id, enabled)
+    }
+
+    suspend fun deleteAlarm(id: Long) {
+        db.alarmDao().deleteAlarmById(id)
+    }
+
+    suspend fun getAlarmById(id: Long): StudyAlarmEntity? = db.alarmDao().getAlarmById(id)
+
+    suspend fun getAlarmsOnce(): List<StudyAlarmEntity> = db.alarmDao().getAlarmsOnce()
+
     suspend fun deleteAllLocalData() {
         db.profileDao().clearAll()
         db.subjectDao().clearAll()
@@ -296,6 +314,7 @@ class GuardianRepository(
         db.studyPlanDao().clearAll()
         db.aiChatDao().clearAll()
         db.missedSessionDao().clearAll()
+        db.alarmDao().clearAll()
         preferences.clearAllPreferences()
         keyStore.clearAllOnSignOutOrWipe()
     }

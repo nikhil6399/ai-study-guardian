@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
+import androidx.compose.material.icons.filled.Alarm
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.CalendarMonth
@@ -548,6 +549,11 @@ fun ProfileScreen(
             item {
                 ProfileNavRow("Exam Countdown", "Track multiple exam dates, target scores & prep status", Icons.Filled.Timer, "nav_exam_countdown") {
                     onNavigate(AppRoute.ExamCountdown)
+                }
+            }
+            item {
+                ProfileNavRow("Study Alarms", "Exact wake-up & study block alarms • Works offline", Icons.Filled.Alarm, "nav_study_alarms") {
+                    onNavigate(AppRoute.StudyAlarms)
                 }
             }
             item {
