@@ -1,5 +1,6 @@
 package com.studyguardian.ai.viewmodel
 
+import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
 import android.util.Log
@@ -12,7 +13,6 @@ import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -215,7 +215,11 @@ class AuthSessionViewModel(
             authBusy.value = true
             clearMessages()
             try {
-                val webClientId = activityContext.getString(R.string.default_web_client_id)
+                val webClientId = resolveWebClientId(activityContext)
+                if (webClientId == null) {
+                    authError.value = "Firebase Google Sign-In is not configured yet. Add app/google-services.json from Firebase Console and rebuild."
+                    return@launch
+                }
                 val credentialManager = CredentialManager.create(activityContext)
                 val googleSignInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
                 val request = GetCredentialRequest.Builder()
@@ -251,7 +255,7 @@ class AuthSessionViewModel(
         if (auth.currentUser != null || authBusy.value) return
         viewModelScope.launch {
             try {
-                val webClientId = activityContext.getString(R.string.default_web_client_id)
+                val webClientId = resolveWebClientId(activityContext) ?: return@launch
                 val credentialManager = CredentialManager.create(activityContext)
                 val googleIdOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(true)
@@ -272,6 +276,13 @@ class AuthSessionViewModel(
                 Log.d(AUTH_TAG, "Silent sign-in skipped: ${e.javaClass.simpleName}")
             }
         }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    private fun resolveWebClientId(context: Context): String? {
+        val resId = context.resources.getIdentifier("default_web_client_id", "string", context.packageName)
+        if (resId == 0) return null
+        return context.getString(resId).takeIf { it.isNotBlank() }
     }
 
     private suspend fun handleCredentialResponse(credential: androidx.credentials.Credential) {
