@@ -18,7 +18,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -28,6 +28,7 @@ jobs:
 
       - name: Install Android SDK components
         run: |
+          yes | sdkmanager --licenses || true
           sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
       - name: Set up Gradle
@@ -35,10 +36,12 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Verify google-services.json presence
+      - name: Check Firebase Configuration
         run: |
-          if [ ! -f "app/google-services.json" ]; then
-            echo "::warning::app/google-services.json not found. Check Firebase configuration if required."
+          if [ -f "app/google-services.json" ]; then
+            echo "::notice title=Firebase::app/google-services.json found. Firebase Auth and Firestore configuration active."
+          else
+            echo "::notice title=Firebase::app/google-services.json not found. Google Services Gradle plugin is operating in passthrough mode (WARN). For production builds, download google-services.json from Firebase Console and add it to app/."
           fi
 
       - name: Run Unit & Robolectric Tests
