@@ -66,6 +66,7 @@ class GuardianPreferences(private val context: Context) {
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val LAST_TIMEZONE_ID = stringPreferencesKey("last_timezone_id")
+        val GUEST_MODE_ENABLED = booleanPreferencesKey("guest_mode_enabled")
 
         // Timer persistence
         val TIMER_MODE = stringPreferencesKey("timer_mode")
@@ -75,6 +76,14 @@ class GuardianPreferences(private val context: Context) {
         val TIMER_TARGET_END_MILLIS = longPreferencesKey("timer_target_end_millis")
         val TIMER_SUBJECT = stringPreferencesKey("timer_subject")
         val TIMER_CUSTOM_MIN = intPreferencesKey("timer_custom_min")
+    }
+
+    val guestModeFlow: Flow<Boolean> = context.guardianDataStore.data.map { prefs ->
+        prefs[Keys.GUEST_MODE_ENABLED] ?: false
+    }
+
+    suspend fun setGuestMode(enabled: Boolean) {
+        context.guardianDataStore.edit { it[Keys.GUEST_MODE_ENABLED] = enabled }
     }
 
     val settingsFlow: Flow<GuardianSettingsState> = context.guardianDataStore.data.map { prefs ->

@@ -67,6 +67,7 @@ data class SessionGateState(
     val firebaseDisplayName: String = "",
     val isEmailVerified: Boolean = false,
     val isAdmin: Boolean = false,
+    val isGuestMode: Boolean = false,
     val cloudAccount: StudentCloudAccount? = null,
     val cloudSyncError: String? = null,
     val localProfile: StudentProfileEntity? = null,
@@ -148,7 +149,8 @@ class AuthSessionViewModel(
         welcomeCompleted,
         emailVerifiedOverride,
         adminCheck,
-        cloudError
+        cloudError,
+        guardianRepo.guestModeFlow
     ) { values ->
         val splashDone = values[0] as Boolean
         val user = values[1] as FirebaseUser?
@@ -162,6 +164,7 @@ class AuthSessionViewModel(
         val verifiedOverride = values[9] as Boolean?
         val isAdmin = values[10] as Boolean
         val fsError = values[11] as String?
+        val isGuest = values[12] as Boolean
 
         SessionGateState(
             showSplash = !splashDone,
@@ -170,6 +173,7 @@ class AuthSessionViewModel(
             firebaseDisplayName = user?.displayName.orEmpty(),
             isEmailVerified = verifiedOverride ?: (user?.isEmailVerified ?: false),
             isAdmin = isAdmin,
+            isGuestMode = isGuest && user == null,
             cloudAccount = cloud,
             cloudSyncError = fsError,
             localProfile = localProf,
@@ -177,9 +181,9 @@ class AuthSessionViewModel(
             isAuthBusy = busy,
             authFeedbackMessage = feedback,
             authErrorMessage = error,
-            welcomeCompleted = welcomeDone || user != null
+            welcomeCompleted = welcomeDone || user != null || isGuest
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SessionGateState())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SessionGateState())
 
     init {
         viewModelScope.launch {
@@ -219,6 +223,14 @@ class AuthSessionViewModel(
     fun proceedFromWelcome() {
         welcomeCompleted.value = true
         clearMessages()
+    }
+
+    fun continueAsGuest() {
+        welcomeCompleted.value = true
+        clearMessages()
+        viewModelScope.launch {
+            guardianRepo.setGuestMode(true)
+        }
     }
 
     fun clearMessages() {
@@ -320,6 +332,7 @@ class AuthSessionViewModel(
             val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
             val user = authResult.user
             if (user != null) {
+                guardianRepo.setGuestMode(false)
                 emailVerifiedOverride.value = user.isEmailVerified
                 syncedUid = user.uid
                 syncAccountAndAdminOnAuth(user)
@@ -374,21 +387,23 @@ class AuthSessionViewModel(
         selectedSubjects: List<String>,
         weakSubjects: List<String>
     ) {
-        val user = auth?.currentUser ?: return
         viewModelScope.launch {
             authBusy.value = true
             clearMessages()
             val completed = profile.copy(onboardingCompleted = true)
             guardianRepo.saveProfileAndSeedSubjects(completed, selectedSubjects, weakSubjects)
-            val cloudResult = accountRepo.saveStudentProfile(
-                uid = user.uid,
-                email = user.email.orEmpty(),
-                profile = completed
-            )
-            if (cloudResult.isFailure) {
-                cloudError.value = cloudResult.exceptionOrNull()?.let { friendlyFirestoreMessage(it) }
-            } else {
-                cloudError.value = null
+            val user = auth?.currentUser
+            if (user != null) {
+                val cloudResult = accountRepo.saveStudentProfile(
+                    uid = user.uid,
+                    email = user.email.orEmpty(),
+                    profile = completed
+                )
+                if (cloudResult.isFailure) {
+                    cloudError.value = cloudResult.exceptionOrNull()?.let { friendlyFirestoreMessage(it) }
+                } else {
+                    cloudError.value = null
+                }
             }
             authBusy.value = false
         }
@@ -399,6 +414,8 @@ class AuthSessionViewModel(
             authBusy.value = true
             clearMessages()
             try {
+                guardianRepo.setGuestMode(false)
+                welcomeCompleted.value = false
                 runCatching {
                     CredentialManager.create(activityContext)
                         .clearCredentialState(ClearCredentialStateRequest())

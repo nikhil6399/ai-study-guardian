@@ -84,6 +84,7 @@ fun FirebaseAccountScreen(
     sessionState: SessionGateState,
     onRefreshStatus: () -> Unit,
     onSignOut: () -> Unit,
+    onSignInRequested: () -> Unit = {},
     onOpenAdminDashboard: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -99,8 +100,8 @@ fun FirebaseAccountScreen(
     Scaffold(
         topBar = {
             GuardianSubScreenTopBar(
-                title = "Firebase Account",
-                subtitle = "Verified student cloud identity & security",
+                title = if (sessionState.isGuestMode) "Student Profile • Guest Mode" else "Firebase Account",
+                subtitle = if (sessionState.isGuestMode) "Offline student profile (bina login chal raha hai)" else "Verified student cloud identity & security",
                 onBack = onBack
             )
         }
@@ -111,102 +112,170 @@ fun FirebaseAccountScreen(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                item {
-                    GuardianCard(glowAccent = ElectricCyan) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
+                if (sessionState.isGuestMode) {
+                    item {
+                        GuardianCard(glowAccent = CyberMint) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "Guest Mode (गेस्ट मोड)",
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = CyberMint
+                                        )
+                                        Text(
+                                            text = "Local offline student profile active",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    GlowingStatusPill(
+                                        text = "OFFLINE OK",
+                                        color = CyberMint
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = cloud?.name?.ifBlank { sessionState.firebaseDisplayName }
-                                        ?: sessionState.firebaseDisplayName.ifBlank { "Student" },
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = ElectricCyan
-                                )
-                                Text(
-                                    text = sessionState.firebaseEmail.ifBlank { cloud?.email ?: "No email" },
-                                    style = MaterialTheme.typography.bodyMedium
-                                )
-                            }
-                            GlowingStatusPill(
-                                text = cloud?.accountStatus ?: StudentCloudAccount.STATUS_ACTIVE,
-                                color = if (cloud?.isSuspended == true) AlertCoral else CyberMint
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("Firebase UID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text(uid, style = MaterialTheme.typography.bodySmall)
-                            }
-                            IconButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Firebase UID", uid))
-                                Toast.makeText(context, "Firebase UID copied", Toast.LENGTH_SHORT).show()
-                            }) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copy UID", tint = ElectricCyan)
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "Email Verified: ${if (sessionState.isEmailVerified) "Yes" else "Pending"} • Registered: $regDateFormatted",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!sessionState.cloudSyncError.isNullOrBlank()) {
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(sessionState.cloudSyncError, style = MaterialTheme.typography.bodySmall, color = AmberPulse)
-                        }
-                    }
-                }
-
-                item {
-                    GuardianCard(glowAccent = VioletAI, onClick = onOpenAdminDashboard, modifier = Modifier.testTag("account_admin_entry")) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = VioletAI)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = if (sessionState.isAdmin) "Owner Admin Dashboard" else "Admin Access & Setup",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = if (sessionState.isAdmin) "Manage registered students & account status"
-                                    else "Owner-only access verified server-side by Firestore rules",
+                                    text = "Aap bina login ke Focus Timer, App Blocker, Study Music, AI Teacher, aur Study Planner use kar rahe hain. Data is device par safe hai.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(
+                                    text = "Cloud backup, multi-device sync, aur Admin privileges ke liye aap kabhi bhi Google account se sign in kar sakte hain.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Button(
+                                    onClick = onSignInRequested,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("guest_connect_google_button"),
+                                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = NavyVoid)
+                                ) {
+                                    Icon(Icons.Filled.VerifiedUser, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Connect Google Account (Sign In)", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onSignOut,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("account_logout_button"),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertCoral)
+                                ) {
+                                    Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.size(8.dp))
+                                    Text("Exit Guest Mode (गेस्ट मोड बंद करें)", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
-                }
-
-                item {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                        OutlinedButton(
-                            onClick = onRefreshStatus,
-                            modifier = Modifier.weight(1f).height(48.dp)
-                        ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Sync Status")
+                } else {
+                    item {
+                        GuardianCard(glowAccent = ElectricCyan) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = cloud?.name?.ifBlank { sessionState.firebaseDisplayName }
+                                            ?: sessionState.firebaseDisplayName.ifBlank { "Student" },
+                                        style = MaterialTheme.typography.titleLarge,
+                                        color = ElectricCyan
+                                    )
+                                    Text(
+                                        text = sessionState.firebaseEmail.ifBlank { cloud?.email ?: "No email" },
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                }
+                                GlowingStatusPill(
+                                    text = cloud?.accountStatus ?: StudentCloudAccount.STATUS_ACTIVE,
+                                    color = if (cloud?.isSuspended == true) AlertCoral else CyberMint
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("Firebase UID", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(uid, style = MaterialTheme.typography.bodySmall)
+                                }
+                                IconButton(onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Firebase UID", uid))
+                                    Toast.makeText(context, "Firebase UID copied", Toast.LENGTH_SHORT).show()
+                                }) {
+                                    Icon(Icons.Filled.ContentCopy, contentDescription = "Copy UID", tint = ElectricCyan)
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = "Email Verified: ${if (sessionState.isEmailVerified) "Yes" else "Pending"} • Registered: $regDateFormatted",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (!sessionState.cloudSyncError.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(6.dp))
+                                Text(sessionState.cloudSyncError, style = MaterialTheme.typography.bodySmall, color = AmberPulse)
+                            }
                         }
-                        Button(
-                            onClick = onSignOut,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("account_logout_button"),
-                            colors = ButtonDefaults.buttonColors(containerColor = AlertCoral)
-                        ) {
-                            Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.size(6.dp))
-                            Text("Logout", fontWeight = FontWeight.Bold)
+                    }
+
+                    item {
+                        GuardianCard(glowAccent = VioletAI, onClick = onOpenAdminDashboard, modifier = Modifier.testTag("account_admin_entry")) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = VioletAI)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (sessionState.isAdmin) "Owner Admin Dashboard" else "Admin Access & Setup",
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = if (sessionState.isAdmin) "Manage registered students & account status"
+                                        else "Owner-only access verified server-side by Firestore rules",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onRefreshStatus,
+                                modifier = Modifier.weight(1f).height(48.dp)
+                            ) {
+                                Icon(Icons.Filled.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Sync Status")
+                            }
+                            Button(
+                                onClick = onSignOut,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .testTag("account_logout_button"),
+                                colors = ButtonDefaults.buttonColors(containerColor = AlertCoral)
+                            ) {
+                                Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.size(6.dp))
+                                Text("Logout", fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }

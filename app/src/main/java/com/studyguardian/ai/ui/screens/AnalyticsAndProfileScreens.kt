@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timer
@@ -510,10 +511,16 @@ fun ProfileScreen(
                 }
             }
             item {
+                val accountTitle = if (sessionState.isGuestMode) "Student Profile • Guest Mode" else "Firebase Account"
+                val accountSubtitle = if (sessionState.isGuestMode) {
+                    "Offline Local Mode (बिना login) • Tap to view or connect Google"
+                } else {
+                    "${sessionState.firebaseEmail.ifBlank { "Signed in" }} • Status: ${sessionState.cloudAccount?.accountStatus ?: "ACTIVE"}"
+                }
                 ProfileNavRow(
-                    title = "Firebase Account",
-                    subtitle = "${sessionState.firebaseEmail.ifBlank { "Signed in" }} • Status: ${sessionState.cloudAccount?.accountStatus ?: "ACTIVE"}",
-                    icon = Icons.Filled.VerifiedUser,
+                    title = accountTitle,
+                    subtitle = accountSubtitle,
+                    icon = if (sessionState.isGuestMode) Icons.Filled.Person else Icons.Filled.VerifiedUser,
                     tag = "nav_firebase_account"
                 ) {
                     onNavigate(AppRoute.FirebaseAccount)
@@ -570,7 +577,7 @@ fun ProfileScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = AlertCoral)
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Logout", color = AlertCoral, fontWeight = FontWeight.Bold)
+                    Text(if (sessionState.isGuestMode) "Exit Guest Mode / Sign In" else "Logout", color = AlertCoral, fontWeight = FontWeight.Bold)
                 }
             }
         }

@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.MarkEmailRead
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
@@ -64,7 +65,8 @@ import com.studyguardian.ai.ui.components.GuardianCard
 
 @Composable
 fun WelcomeScreen(
-    onGetStarted: () -> Unit
+    onGetStarted: () -> Unit,
+    onContinueAsGuest: () -> Unit = {}
 ) {
     Box(
         modifier = Modifier
@@ -163,17 +165,34 @@ fun WelcomeScreen(
 
             Spacer(modifier = Modifier.weight(1f))
 
-            Button(
-                onClick = onGetStarted,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .testTag("welcome_get_started_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = NavyVoid)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text("Get Started", fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.size(8.dp))
-                Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null)
+                OutlinedButton(
+                    onClick = onContinueAsGuest,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                        .testTag("welcome_guest_button")
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Text("Guest Mode", fontWeight = FontWeight.SemiBold)
+                }
+
+                Button(
+                    onClick = onGetStarted,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(54.dp)
+                        .testTag("welcome_get_started_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = NavyVoid)
+                ) {
+                    Text("Get Started", fontWeight = FontWeight.Bold)
+                    Spacer(modifier = Modifier.size(6.dp))
+                    Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
@@ -185,7 +204,8 @@ fun AuthScreen(
     errorMessage: String?,
     feedbackMessage: String?,
     onGoogleSignIn: () -> Unit,
-    onTrySilentSignIn: () -> Unit
+    onTrySilentSignIn: () -> Unit,
+    onContinueAsGuest: () -> Unit = {}
 ) {
     LaunchedEffect(Unit) {
         onTrySilentSignIn()
@@ -230,7 +250,7 @@ fun AuthScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Sign in or create your student account with Firebase Authentication. Owner admins use the same verified login.",
+                text = "Sign in with Google to sync your student profile to Firebase Cloud, or continue in Guest Mode without logging in.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -279,6 +299,20 @@ fun AuthScreen(
                         Spacer(modifier = Modifier.size(8.dp))
                         Text("Continue with Google", fontWeight = FontWeight.Bold)
                     }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onContinueAsGuest,
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("continue_as_guest_button")
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Continue as Guest (बिना Login चलाएं)", fontWeight = FontWeight.SemiBold)
                 }
             }
 

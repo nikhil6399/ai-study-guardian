@@ -100,7 +100,8 @@ private val bottomTabs = listOf(
 fun StudyGuardianAppShell(
     sessionState: SessionGateState,
     onRefreshSession: () -> Unit,
-    onSignOut: () -> Unit
+    onSignOut: () -> Unit,
+    onSignInRequested: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val app = (context.applicationContext as? Application)
@@ -265,6 +266,7 @@ fun StudyGuardianAppShell(
                                 sessionState = sessionState,
                                 onRefreshStatus = onRefreshSession,
                                 onSignOut = onSignOut,
+                                onSignInRequested = onSignInRequested,
                                 onOpenAdminDashboard = { navController.navigate(AppRoute.AdminDashboard) },
                                 onBack = { navController.popBackStack() }
                             )

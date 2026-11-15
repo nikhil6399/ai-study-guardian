@@ -61,7 +61,80 @@ jobs:
           FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
           FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          python3 -c 'import base64, json, os; raw = os.environ.get("FIREBASE_GOOGLE_SERVICES_JSON", "").strip(); b64 = os.environ.get("FIREBASE_GOOGLE_SERVICES_JSON_BASE64", "").strip(); payload = raw or b64; text = (payload if payload.startswith("{") else base64.b64decode("".join(payload.split())).decode("utf-8")) if payload else None; (lambda t: (json.loads(t), open("app/google-services.json", "w", encoding="utf-8").write(t)))(text) if text else None; data = json.load(open("app/google-services.json", encoding="utf-8")) if os.path.isfile("app/google-services.json") else None; assert data is None or (isinstance(data, dict) and "project_info" in data and "client" in data), "Invalid google-services.json"; print("::notice title=Firebase::Configured and validated app/google-services.json successfully." if data else "::warning title=Firebase::app/google-services.json not found and no Firebase secret is set. Add GitHub Secret FIREBASE_GOOGLE_SERVICES_JSON (paste google-services.json directly) or FIREBASE_GOOGLE_SERVICES_JSON_BASE64.")'
+          python3 -c '
+          import base64, glob, json, os, shutil
+
+          def parse_json_safely(content):
+              if not content or not isinstance(content, str):
+                  return None
+              cleaned = content.strip().lstrip("\ufeff")
+              # Try direct JSON parse
+              try:
+                  obj = json.loads(cleaned)
+                  if isinstance(obj, dict) and "project_info" in obj:
+                      return obj
+              except Exception:
+                  pass
+              # Try Base64 decode
+              try:
+                  raw_bytes = cleaned.encode("utf-8", errors="ignore")
+                  decoded_bytes = base64.b64decode(raw_bytes, validate=False)
+                  obj = json.loads(decoded_bytes.decode("utf-8", errors="ignore"))
+                  if isinstance(obj, dict) and "project_info" in obj:
+                      return obj
+              except Exception:
+                  pass
+              return None
+
+          target = "app/google-services.json"
+          configured = False
+
+          # 1. Check existing app/google-services.json
+          if os.path.isfile(target):
+              try:
+                  with open(target, "r", encoding="utf-8") as f:
+                      d = json.load(f)
+                      if isinstance(d, dict) and "project_info" in d:
+                          configured = True
+                          print("::notice title=Firebase::Using existing app/google-services.json")
+              except Exception:
+                  pass
+
+          # 2. Check alternate files in repo (e.g. app/google-services-4.json, etc.)
+          if not configured:
+              candidates = sorted(glob.glob("app/google-services*.json") + glob.glob("google-services*.json"))
+              for c in candidates:
+                  if c == target:
+                      continue
+                  try:
+                      with open(c, "r", encoding="utf-8") as f:
+                          d = json.load(f)
+                          if isinstance(d, dict) and "project_info" in d:
+                              shutil.copyfile(c, target)
+                              configured = True
+                              print(f"::notice title=Firebase::Copied {c} to {target}")
+                              break
+                  except Exception:
+                      pass
+
+          # 3. Check GitHub Actions secrets
+          if not configured:
+              for secret_key in ["FIREBASE_GOOGLE_SERVICES_JSON", "FIREBASE_GOOGLE_SERVICES_JSON_BASE64"]:
+                  raw_secret = os.environ.get(secret_key, "")
+                  obj = parse_json_safely(raw_secret)
+                  if obj:
+                      os.makedirs("app", exist_ok=True)
+                      with open(target, "w", encoding="utf-8") as f:
+                          json.dump(obj, f, indent=2)
+                      configured = True
+                      print(f"::notice title=Firebase::Configured app/google-services.json from secret {secret_key}")
+                      break
+
+          if configured:
+              print("Firebase configuration is ready.")
+          else:
+              print("::warning title=Firebase::app/google-services.json not found and no valid secret provided. Building with Google Services WARN passthrough.")
+          '
 
       - name: Run Unit & Robolectric Tests
         id: unit_tests

@@ -44,17 +44,18 @@ class MainActivity : ComponentActivity() {
             val settingsState by mainViewModel.settingsState.collectAsStateWithLifecycle()
             val gateState by authViewModel.gateState.collectAsStateWithLifecycle()
 
-            var apiStepDismissed by remember(gateState.firebaseUid) { mutableStateOf(false) }
+            var apiStepDismissed by remember(gateState.firebaseUid, gateState.isGuestMode) { mutableStateOf(false) }
 
             AIStudyGuardianTheme(themeMode = settingsState.themeMode) {
                 when {
                     gateState.showSplash -> {
                         SplashScreen()
                     }
-                    gateState.firebaseUid == null -> {
+                    gateState.firebaseUid == null && !gateState.isGuestMode -> {
                         if (!gateState.welcomeCompleted) {
                             WelcomeScreen(
-                                onGetStarted = { authViewModel.proceedFromWelcome() }
+                                onGetStarted = { authViewModel.proceedFromWelcome() },
+                                onContinueAsGuest = { authViewModel.continueAsGuest() }
                             )
                         } else {
                             AuthScreen(
@@ -62,11 +63,12 @@ class MainActivity : ComponentActivity() {
                                 errorMessage = gateState.authErrorMessage,
                                 feedbackMessage = gateState.authFeedbackMessage,
                                 onGoogleSignIn = { authViewModel.signInWithGoogle(this@MainActivity) },
-                                onTrySilentSignIn = { authViewModel.trySilentGoogleSignIn(this@MainActivity) }
+                                onTrySilentSignIn = { authViewModel.trySilentGoogleSignIn(this@MainActivity) },
+                                onContinueAsGuest = { authViewModel.continueAsGuest() }
                             )
                         }
                     }
-                    !gateState.isEmailVerified -> {
+                    !gateState.isGuestMode && !gateState.isEmailVerified -> {
                         EmailVerificationScreen(
                             email = gateState.firebaseEmail,
                             isBusy = gateState.isAuthBusy,
@@ -77,7 +79,7 @@ class MainActivity : ComponentActivity() {
                             onSignOut = { authViewModel.signOut(this@MainActivity) }
                         )
                     }
-                    gateState.cloudAccount?.isSuspended == true -> {
+                    !gateState.isGuestMode && gateState.cloudAccount?.isSuspended == true -> {
                         SuspendedAccountScreen(
                             email = gateState.firebaseEmail,
                             isBusy = gateState.isAuthBusy,
@@ -94,7 +96,7 @@ class MainActivity : ComponentActivity() {
                     }
                     gateState.localProfile == null || gateState.localProfile?.onboardingCompleted != true -> {
                         OnboardingScreen(
-                            initialName = gateState.firebaseDisplayName,
+                            initialName = if (gateState.isGuestMode) "Guest Scholar" else gateState.firebaseDisplayName,
                             onComplete = { profile, selected, weak ->
                                 authViewModel.completeStudentOnboarding(profile, selected, weak)
                             }
@@ -104,7 +106,8 @@ class MainActivity : ComponentActivity() {
                         StudyGuardianAppShell(
                             sessionState = gateState,
                             onRefreshSession = { authViewModel.refreshUserAndAccountStatus() },
-                            onSignOut = { authViewModel.signOut(this@MainActivity) }
+                            onSignOut = { authViewModel.signOut(this@MainActivity) },
+                            onSignInRequested = { authViewModel.signInWithGoogle(this@MainActivity) }
                         )
                     }
                 }

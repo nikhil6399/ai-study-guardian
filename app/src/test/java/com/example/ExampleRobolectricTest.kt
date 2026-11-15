@@ -97,4 +97,28 @@ class ExampleRobolectricTest {
         assertNotNull(RecaptchaAppCheckProviderFactory.getInstance(activity.getString(R.string.recaptcha_site_key)))
         controller.pause().stop().destroy()
     }
+
+    @Test
+    fun `continueAsGuest activates guest mode without login`() = runTest {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val repo = StudyGuardianContainer.getRepository(app)
+        val keyStore = StudyGuardianContainer.getSecureKeyStore(app)
+        val accountRepo = StudentAccountRepository(null as FirebaseFirestore?)
+        val authViewModel = AuthSessionViewModel(
+            application = app,
+            guardianRepo = repo,
+            accountRepo = accountRepo,
+            keyStore = keyStore,
+            auth = null
+        )
+
+        repo.setGuestMode(true)
+        authViewModel.continueAsGuest()
+        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
+
+        val state = authViewModel.gateState.value
+        org.junit.Assert.assertTrue(state.welcomeCompleted)
+        org.junit.Assert.assertTrue(state.isGuestMode)
+        org.junit.Assert.assertNull(state.firebaseUid)
+    }
 }

@@ -45,6 +45,11 @@ class GuardianRepository(
     val missedSessionsFlow: Flow<List<MissedSessionEntity>> = db.missedSessionDao().observeMissedSessions()
     val settingsFlow: Flow<GuardianSettingsState> = preferences.settingsFlow
     val timerFlow: Flow<FocusTimerUiState> = preferences.timerFlow
+    val guestModeFlow: Flow<Boolean> = preferences.guestModeFlow
+
+    suspend fun setGuestMode(enabled: Boolean) {
+        preferences.setGuestMode(enabled)
+    }
 
     suspend fun saveProfileAndSeedSubjects(
         profile: StudentProfileEntity,
