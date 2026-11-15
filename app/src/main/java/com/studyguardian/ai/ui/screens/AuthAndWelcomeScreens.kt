@@ -37,9 +37,14 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -205,11 +210,14 @@ fun AuthScreen(
     feedbackMessage: String?,
     onGoogleSignIn: () -> Unit,
     onTrySilentSignIn: () -> Unit,
-    onContinueAsGuest: () -> Unit = {}
+    onContinueAsGuest: () -> Unit = {},
+    onSignInLocally: (String) -> Unit = {}
 ) {
     LaunchedEffect(Unit) {
         onTrySilentSignIn()
     }
+
+    var localName by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
@@ -250,7 +258,7 @@ fun AuthScreen(
                 textAlign = TextAlign.Center
             )
             Text(
-                text = "Sign in with Google to sync your student profile to Firebase Cloud, or continue in Guest Mode without logging in.",
+                text = "Sign in with Google, or log in locally without Firebase, or continue in Guest Mode.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
@@ -268,15 +276,53 @@ fun AuthScreen(
                 }
             }
 
+            GuardianCard(glowAccent = CyberMint) {
+                Text(
+                    text = "Offline Local Login (No Firebase Required)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = CyberMint
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Enter your name to log in locally and use all study protection features offline without Firebase.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = localName,
+                    onValueChange = { localName = it },
+                    label = { Text("Your Name (नाम)") },
+                    singleLine = true,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("local_name_input")
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Button(
+                    onClick = { onSignInLocally(localName) },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("local_sign_in_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = CyberMint, contentColor = NavyVoid)
+                ) {
+                    Icon(Icons.Filled.Person, contentDescription = null)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Start Locally (बिना Login/Firebase)", fontWeight = FontWeight.Bold)
+                }
+            }
+
             GuardianCard(glowAccent = ElectricCyan) {
                 Text(
-                    text = "Sign In / Register",
+                    text = "Google Sign-In / Cloud Sync",
                     style = MaterialTheme.typography.titleMedium,
                     color = ElectricCyan
                 )
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Uses Google Sign-In via Android Credential Manager for passwordless, verified Firebase authentication.",
+                    text = "Optional Google Sign-In via Android Credential Manager.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -312,7 +358,7 @@ fun AuthScreen(
                 ) {
                     Icon(Icons.Filled.Person, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text("Continue as Guest (बिना Login चलाएं)", fontWeight = FontWeight.SemiBold)
+                    Text("Continue as Guest (गेस्ट मोड)", fontWeight = FontWeight.SemiBold)
                 }
             }
 

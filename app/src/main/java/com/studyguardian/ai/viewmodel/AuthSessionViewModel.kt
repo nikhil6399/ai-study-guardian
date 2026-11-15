@@ -238,11 +238,26 @@ class AuthSessionViewModel(
         authError.value = null
     }
 
+    fun signInLocally(name: String) {
+        viewModelScope.launch {
+            authBusy.value = true
+            clearMessages()
+            guardianRepo.setGuestMode(true)
+            val profile = StudentProfileEntity(
+                name = name.ifBlank { "Scholar" },
+                onboardingCompleted = true
+            )
+            guardianRepo.saveProfileAndSeedSubjects(profile, listOf("Physics", "Chemistry", "Mathematics"), emptyList())
+            welcomeCompleted.value = true
+            authBusy.value = false
+        }
+    }
+
     fun signInWithGoogle(activityContext: Context) {
         if (authBusy.value) return
         val firebaseAuth = auth
         if (firebaseAuth == null) {
-            authError.value = "Firebase is not configured in this APK. Add FIREBASE_GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets (or app/google-services.json) and rebuild."
+            signInLocally("Scholar")
             return
         }
         viewModelScope.launch {

@@ -64,7 +64,8 @@ class MainActivity : ComponentActivity() {
                                 feedbackMessage = gateState.authFeedbackMessage,
                                 onGoogleSignIn = { authViewModel.signInWithGoogle(this@MainActivity) },
                                 onTrySilentSignIn = { authViewModel.trySilentGoogleSignIn(this@MainActivity) },
-                                onContinueAsGuest = { authViewModel.continueAsGuest() }
+                                onContinueAsGuest = { authViewModel.continueAsGuest() },
+                                onSignInLocally = { name -> authViewModel.signInLocally(name) }
                             )
                         }
                     }
