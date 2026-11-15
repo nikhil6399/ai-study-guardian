@@ -40,7 +40,10 @@ jobs:
 
       - name: Ensure CI debug keystore exists
         run: |
-          if [ ! -f "debug.keystore" ]; then
+          if [ ! -f "debug.keystore" ] && [ -f "debug.keystore.base64" ]; then
+            tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
+            echo "Restored debug.keystore from debug.keystore.base64."
+          elif [ ! -f "debug.keystore" ]; then
             keytool -genkeypair -noprompt \
               -keystore debug.keystore \
               -storetype PKCS12 \
@@ -55,18 +58,10 @@ jobs:
 
       - name: Configure and Validate Firebase google-services.json
         env:
+          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
           FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          if [ -n "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" ]; then
-            printf '%s' "$FIREBASE_GOOGLE_SERVICES_JSON_BASE64" | tr -d '[:space:]' | base64 -d > app/google-services.json
-            echo "::notice title=Firebase::Decoded FIREBASE_GOOGLE_SERVICES_JSON_BASE64 into app/google-services.json."
-          fi
-
-          if [ -f "app/google-services.json" ]; then
-            python3 -c 'import json, sys; data = json.load(open("app/google-services.json", encoding="utf-8")); assert isinstance(data, dict) and "project_info" in data and "client" in data, "Missing project_info or client fields"; print("Validated app/google-services.json successfully.")'
-          else
-            echo "::warning title=Firebase::app/google-services.json not found and FIREBASE_GOOGLE_SERVICES_JSON_BASE64 secret is not set. Download your real google-services.json from Firebase Console and place it at app/google-services.json (or set FIREBASE_GOOGLE_SERVICES_JSON_BASE64 secret). Google Services plugin is running in passthrough WARN mode."
-          fi
+          python3 -c 'import base64, json, os; raw = os.environ.get("FIREBASE_GOOGLE_SERVICES_JSON", "").strip(); b64 = os.environ.get("FIREBASE_GOOGLE_SERVICES_JSON_BASE64", "").strip(); payload = raw or b64; text = (payload if payload.startswith("{") else base64.b64decode("".join(payload.split())).decode("utf-8")) if payload else None; (lambda t: (json.loads(t), open("app/google-services.json", "w", encoding="utf-8").write(t)))(text) if text else None; data = json.load(open("app/google-services.json", encoding="utf-8")) if os.path.isfile("app/google-services.json") else None; assert data is None or (isinstance(data, dict) and "project_info" in data and "client" in data), "Invalid google-services.json"; print("::notice title=Firebase::Configured and validated app/google-services.json successfully." if data else "::warning title=Firebase::app/google-services.json not found and no Firebase secret is set. Add GitHub Secret FIREBASE_GOOGLE_SERVICES_JSON (paste google-services.json directly) or FIREBASE_GOOGLE_SERVICES_JSON_BASE64.")'
 
       - name: Run Unit & Robolectric Tests
         id: unit_tests

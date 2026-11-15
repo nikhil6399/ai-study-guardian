@@ -36,7 +36,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            val factory = GuardianViewModelFactory(applicationContext as Application)
+            val factory = GuardianViewModelFactory(application)
             val mainViewModel: MainViewModel = viewModel(factory = factory)
             val authViewModel: AuthSessionViewModel = viewModel(factory = factory)
             val aiSettingsViewModel: AiSettingsViewModel = viewModel(factory = factory)

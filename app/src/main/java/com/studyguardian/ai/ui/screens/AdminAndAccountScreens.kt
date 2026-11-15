@@ -228,9 +228,8 @@ fun AdminRouteScreen(
             factory = viewModelFactory {
                 initializer {
                     val app = checkNotNull(this[APPLICATION_KEY]) as Application
-                    val databaseId = app.getString(R.string.firestore_database_id)
-                    val db = FirebaseFirestore.getInstance(databaseId)
-                    AdminDashboardViewModel(StudentAccountRepository(db), uid)
+                    val accountRepo = com.studyguardian.ai.repository.StudyGuardianContainer.getStudentAccountRepository(app)
+                    AdminDashboardViewModel(accountRepo, uid)
                 }
             }
         )

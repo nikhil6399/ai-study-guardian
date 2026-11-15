@@ -103,7 +103,10 @@ fun StudyGuardianAppShell(
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
-    val factory = GuardianViewModelFactory(context.applicationContext as Application)
+    val app = (context.applicationContext as? Application)
+        ?: ((context as? android.app.Activity)?.application)
+        ?: error("Application context unavailable")
+    val factory = GuardianViewModelFactory(app)
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination

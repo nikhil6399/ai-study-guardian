@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -49,17 +50,15 @@ class SecureAiKeyStore(context: Context) {
         val trimmed = rawKey.trim()
         require(trimmed.isNotBlank()) { "API key cannot be blank." }
         val encrypted = encryptString(trimmed)
-        prefs.edit()
-            .putString(keyPref(providerId), encrypted)
-            .putString(maskedPref(providerId), maskKey(trimmed))
-            .putBoolean(quotaPausedPref(providerId), false)
-            .putBoolean(KEY_SETUP_SKIPPED, false)
-            .apply {
-                if (!detectedModel.isNullOrBlank()) {
-                    putString(modelPref(providerId), detectedModel)
-                }
+        prefs.edit {
+            putString(keyPref(providerId), encrypted)
+            putString(maskedPref(providerId), maskKey(trimmed))
+            putBoolean(quotaPausedPref(providerId), false)
+            putBoolean(KEY_SETUP_SKIPPED, false)
+            if (!detectedModel.isNullOrBlank()) {
+                putString(modelPref(providerId), detectedModel)
             }
-            .apply()
+        }
         refreshState(providerId)
     }
 
@@ -72,18 +71,18 @@ class SecureAiKeyStore(context: Context) {
         !prefs.getString(keyPref(providerId), null).isNullOrBlank()
 
     fun removeApiKey(providerId: String = PROVIDER_GEMINI) {
-        prefs.edit()
-            .remove(keyPref(providerId))
-            .remove(maskedPref(providerId))
-            .remove(modelPref(providerId))
-            .remove(quotaPausedPref(providerId))
-            .remove(lastStatusPref(providerId))
-            .apply()
+        prefs.edit {
+            remove(keyPref(providerId))
+            remove(maskedPref(providerId))
+            remove(modelPref(providerId))
+            remove(quotaPausedPref(providerId))
+            remove(lastStatusPref(providerId))
+        }
         refreshState(providerId)
     }
 
     fun setDetectedModel(providerId: String = PROVIDER_GEMINI, modelName: String) {
-        prefs.edit().putString(modelPref(providerId), modelName).apply()
+        prefs.edit { putString(modelPref(providerId), modelName) }
         refreshState(providerId)
     }
 
@@ -91,12 +90,10 @@ class SecureAiKeyStore(context: Context) {
         prefs.getString(modelPref(providerId), null)?.takeIf { it.isNotBlank() }
 
     fun setQuotaPaused(providerId: String = PROVIDER_GEMINI, paused: Boolean, statusNote: String? = null) {
-        prefs.edit()
-            .putBoolean(quotaPausedPref(providerId), paused)
-            .apply {
-                if (statusNote != null) putString(lastStatusPref(providerId), statusNote)
-            }
-            .apply()
+        prefs.edit {
+            putBoolean(quotaPausedPref(providerId), paused)
+            if (statusNote != null) putString(lastStatusPref(providerId), statusNote)
+        }
         refreshState(providerId)
     }
 
@@ -104,22 +101,22 @@ class SecureAiKeyStore(context: Context) {
         prefs.getBoolean(quotaPausedPref(providerId), false)
 
     fun setLastTestStatus(providerId: String = PROVIDER_GEMINI, status: String?) {
-        prefs.edit().apply {
+        prefs.edit {
             if (status == null) remove(lastStatusPref(providerId))
             else putString(lastStatusPref(providerId), status)
-        }.apply()
+        }
         refreshState(providerId)
     }
 
     fun markSetupSkipped(skipped: Boolean = true) {
-        prefs.edit().putBoolean(KEY_SETUP_SKIPPED, skipped).apply()
+        prefs.edit { putBoolean(KEY_SETUP_SKIPPED, skipped) }
         refreshState(PROVIDER_GEMINI)
     }
 
     fun isSetupSkipped(): Boolean = prefs.getBoolean(KEY_SETUP_SKIPPED, false)
 
     fun clearAllOnSignOutOrWipe() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         refreshState(PROVIDER_GEMINI)
     }
 

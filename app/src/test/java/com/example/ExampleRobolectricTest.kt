@@ -1,13 +1,20 @@
 package com.example
 
+import android.app.Application
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.google.firebase.firestore.FirebaseFirestore
+import com.studyguardian.ai.ai.configureAppCheck
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.database.StudyGuardianDatabase
+import com.studyguardian.ai.repository.StudentAccountRepository
+import com.studyguardian.ai.repository.StudyGuardianContainer
+import com.studyguardian.ai.viewmodel.AuthSessionViewModel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
@@ -55,5 +62,23 @@ class ExampleRobolectricTest {
         assertNotNull(loaded)
         assertEquals("Priya", loaded?.name)
         assertEquals(7.5f, loaded?.dailyAvailableHours)
+    }
+
+    @Test
+    fun `app startup initializes safely when Firebase is unconfigured`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        configureAppCheck(app, null)
+        val repo = StudyGuardianContainer.getRepository(app)
+        val keyStore = StudyGuardianContainer.getSecureKeyStore(app)
+        val accountRepo = StudentAccountRepository(null as FirebaseFirestore?)
+        val authViewModel = AuthSessionViewModel(
+            application = app,
+            guardianRepo = repo,
+            accountRepo = accountRepo,
+            keyStore = keyStore,
+            auth = null
+        )
+        assertNotNull(authViewModel.gateState.value)
+        assertFalse(authViewModel.gateState.value.isAdmin)
     }
 }

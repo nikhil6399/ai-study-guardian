@@ -2,6 +2,7 @@ package com.studyguardian.ai.repository
 
 import android.content.Context
 import com.example.R
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -18,6 +19,7 @@ import com.studyguardian.ai.domain.StudyLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -88,16 +90,15 @@ data class StudentCloudAccount(
     }
 }
 
-class StudentAccountRepository(private val db: FirebaseFirestore) {
+class StudentAccountRepository(private val db: FirebaseFirestore?) {
 
-    constructor(context: Context) : this(
-        FirebaseFirestore.getInstance(
-            context.applicationContext.getString(R.string.firestore_database_id)
-        )
-    )
+    constructor(context: Context) : this(resolveFirestoreOrNull(context))
+
+    private fun requireDbOrError(): FirebaseFirestore? = db
 
     fun observeUserAccount(uid: String): Flow<StudentCloudAccount?> {
-        val docRef = db.collection(COLLECTION_USERS).document(uid)
+        val firestore = requireDbOrError() ?: return flowOf(null)
+        val docRef = firestore.collection(COLLECTION_USERS).document(uid)
         return docRef.snapshots()
             .map { snapshot ->
                 if (!snapshot.exists()) null
@@ -114,7 +115,9 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun getUserAccount(uid: String): Result<StudentCloudAccount?> {
-        val docRef = db.collection(COLLECTION_USERS).document(uid)
+        val firestore = requireDbOrError()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        val docRef = firestore.collection(COLLECTION_USERS).document(uid)
         return try {
             val snap = docRef.get().await()
             val account = if (snap.exists()) {
@@ -137,7 +140,9 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
         email: String,
         existingLocal: StudentProfileEntity?
     ): Result<StudentCloudAccount> {
-        val docRef = db.collection(COLLECTION_USERS).document(uid)
+        val firestore = requireDbOrError()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        val docRef = firestore.collection(COLLECTION_USERS).document(uid)
         return try {
             val snap = docRef.get().await()
             if (snap.exists()) {
@@ -180,7 +185,9 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
         email: String,
         profile: StudentProfileEntity
     ): Result<Unit> {
-        val docRef = db.collection(COLLECTION_USERS).document(uid)
+        val firestore = requireDbOrError()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        val docRef = firestore.collection(COLLECTION_USERS).document(uid)
         return try {
             val existingSnap = docRef.get().await()
             val account = StudentCloudAccount(
@@ -210,7 +217,8 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun checkIsAdmin(uid: String): Boolean {
-        val docRef = db.collection(COLLECTION_ADMINS).document(uid)
+        val firestore = requireDbOrError() ?: return false
+        val docRef = firestore.collection(COLLECTION_ADMINS).document(uid)
         return try {
             docRef.get().await().exists()
         } catch (e: CancellationException) {
@@ -222,7 +230,8 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
     }
 
     fun observeAllStudentsForAdmin(): Flow<List<StudentCloudAccount>> {
-        val colRef = db.collection(COLLECTION_USERS)
+        val firestore = requireDbOrError() ?: return flowOf(emptyList())
+        val colRef = firestore.collection(COLLECTION_USERS)
         return colRef.snapshots()
             .map { snapshot ->
                 snapshot.toObjects(
@@ -242,7 +251,9 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
 
     suspend fun setStudentAccountStatus(targetUid: String, newStatus: String): Result<Unit> {
         require(newStatus == StudentCloudAccount.STATUS_ACTIVE || newStatus == StudentCloudAccount.STATUS_SUSPENDED)
-        val docRef = db.collection(COLLECTION_USERS).document(targetUid)
+        val firestore = requireDbOrError()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        val docRef = firestore.collection(COLLECTION_USERS).document(targetUid)
         return try {
             docRef.update(
                 mapOf(
@@ -260,7 +271,9 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
     }
 
     suspend fun deleteStudentAccount(targetUid: String): Result<Unit> {
-        val docRef = db.collection(COLLECTION_USERS).document(targetUid)
+        val firestore = requireDbOrError()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        val docRef = firestore.collection(COLLECTION_USERS).document(targetUid)
         return try {
             docRef.delete().await()
             Result.success(Unit)
@@ -275,5 +288,22 @@ class StudentAccountRepository(private val db: FirebaseFirestore) {
     companion object {
         const val COLLECTION_USERS = "users"
         const val COLLECTION_ADMINS = "admins"
+        private const val FIREBASE_NOT_CONFIGURED_MSG =
+            "Firebase is not configured in this build. Set FIREBASE_GOOGLE_SERVICES_JSON_BASE64 secret or add app/google-services.json."
+
+        private fun resolveFirestoreOrNull(context: Context): FirebaseFirestore? {
+            return runCatching {
+                val appCtx = context.applicationContext
+                if (FirebaseApp.getApps(appCtx).isEmpty()) {
+                    FirebaseApp.initializeApp(appCtx)
+                }
+                if (FirebaseApp.getApps(appCtx).isEmpty()) {
+                    null
+                } else {
+                    val databaseId = appCtx.getString(R.string.firestore_database_id)
+                    FirebaseFirestore.getInstance(databaseId)
+                }
+            }.getOrNull()
+        }
     }
 }

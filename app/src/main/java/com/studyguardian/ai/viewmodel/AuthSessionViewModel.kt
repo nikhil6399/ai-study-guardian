@@ -17,6 +17,7 @@ import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -76,30 +77,43 @@ data class SessionGateState(
     val welcomeCompleted: Boolean = false
 )
 
+private fun resolveFirebaseAuthOrNull(context: Context): FirebaseAuth? {
+    return runCatching {
+        val appCtx = context.applicationContext
+        if (FirebaseApp.getApps(appCtx).isEmpty()) {
+            FirebaseApp.initializeApp(appCtx)
+        }
+        if (FirebaseApp.getApps(appCtx).isEmpty()) null else Firebase.auth
+    }.getOrNull()
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AuthSessionViewModel(
     private val application: Application,
     private val guardianRepo: GuardianRepository,
     private val accountRepo: StudentAccountRepository,
     private val keyStore: SecureAiKeyStore,
-    private val auth: FirebaseAuth = Firebase.auth
+    private val auth: FirebaseAuth? = resolveFirebaseAuthOrNull(application)
 ) : ViewModel() {
 
     private val splashElapsed = MutableStateFlow(false)
-    private val welcomeCompleted = MutableStateFlow(auth.currentUser != null)
+    private val welcomeCompleted = MutableStateFlow(auth?.currentUser != null)
     private val authBusy = MutableStateFlow(false)
     private val authFeedback = MutableStateFlow<String?>(null)
     private val authError = MutableStateFlow<String?>(null)
     private val emailVerifiedOverride = MutableStateFlow<Boolean?>(null)
     private val adminCheck = MutableStateFlow(false)
     private val cloudError = MutableStateFlow<String?>(null)
+    @Volatile
+    private var syncedUid: String? = null
 
-    private val authUserFlow: StateFlow<FirebaseUser?> = auth.authStateFlow()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, auth.currentUser)
+    private val authUserFlow: StateFlow<FirebaseUser?> = (auth?.authStateFlow() ?: flowOf(null))
+        .stateIn(viewModelScope, SharingStarted.Eagerly, auth?.currentUser)
 
     private val cloudAccountFlow: StateFlow<StudentCloudAccount?> = authUserFlow
         .flatMapLatest { user ->
             if (user == null) {
+                syncedUid = null
                 adminCheck.value = false
                 cloudError.value = null
                 emailVerifiedOverride.value = null
@@ -107,8 +121,11 @@ class AuthSessionViewModel(
             } else {
                 welcomeCompleted.value = true
                 emailVerifiedOverride.value = user.isEmailVerified
-                viewModelScope.launch {
-                    syncAccountAndAdminOnAuth(user)
+                if (syncedUid != user.uid) {
+                    syncedUid = user.uid
+                    viewModelScope.launch {
+                        syncAccountAndAdminOnAuth(user)
+                    }
                 }
                 accountRepo.observeUserAccount(user.uid)
                     .catch { err ->
@@ -211,13 +228,18 @@ class AuthSessionViewModel(
 
     fun signInWithGoogle(activityContext: Context) {
         if (authBusy.value) return
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            authError.value = "Firebase is not configured in this APK. Add FIREBASE_GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets (or app/google-services.json) and rebuild."
+            return
+        }
         viewModelScope.launch {
             authBusy.value = true
             clearMessages()
             try {
                 val webClientId = resolveWebClientId(activityContext)
                 if (webClientId == null) {
-                    authError.value = "Firebase Google Sign-In is not configured yet. Add app/google-services.json from Firebase Console and rebuild."
+                    authError.value = "Firebase Google Sign-In is not configured yet. Add FIREBASE_GOOGLE_SERVICES_JSON_BASE64 in GitHub Secrets (or app/google-services.json) and rebuild."
                     return@launch
                 }
                 val credentialManager = CredentialManager.create(activityContext)
@@ -230,7 +252,7 @@ class AuthSessionViewModel(
                     context = activityContext,
                     request = request
                 )
-                handleCredentialResponse(response.credential)
+                handleCredentialResponse(firebaseAuth, response.credential)
             } catch (e: GetCredentialCancellationException) {
                 Log.w(AUTH_TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
                 authError.value = "Sign-in was cancelled. Please select a Google account to continue."
@@ -252,7 +274,8 @@ class AuthSessionViewModel(
     }
 
     fun trySilentGoogleSignIn(activityContext: Context) {
-        if (auth.currentUser != null || authBusy.value) return
+        val firebaseAuth = auth ?: return
+        if (firebaseAuth.currentUser != null || authBusy.value) return
         viewModelScope.launch {
             try {
                 val webClientId = resolveWebClientId(activityContext) ?: return@launch
@@ -269,7 +292,7 @@ class AuthSessionViewModel(
                     context = activityContext,
                     request = request
                 )
-                handleCredentialResponse(response.credential)
+                handleCredentialResponse(firebaseAuth, response.credential)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -285,16 +308,20 @@ class AuthSessionViewModel(
         return context.getString(resId).takeIf { it.isNotBlank() }
     }
 
-    private suspend fun handleCredentialResponse(credential: androidx.credentials.Credential) {
+    private suspend fun handleCredentialResponse(
+        firebaseAuth: FirebaseAuth,
+        credential: androidx.credentials.Credential
+    ) {
         if (credential is CustomCredential &&
             credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
         ) {
             val googleIdTokenCredential = GoogleIdTokenCredential.createFrom(credential.data)
             val firebaseCredential = GoogleAuthProvider.getCredential(googleIdTokenCredential.idToken, null)
-            val authResult = auth.signInWithCredential(firebaseCredential).await()
+            val authResult = firebaseAuth.signInWithCredential(firebaseCredential).await()
             val user = authResult.user
             if (user != null) {
                 emailVerifiedOverride.value = user.isEmailVerified
+                syncedUid = user.uid
                 syncAccountAndAdminOnAuth(user)
             }
         } else {
@@ -303,7 +330,7 @@ class AuthSessionViewModel(
     }
 
     fun sendEmailVerification() {
-        val user = auth.currentUser ?: return
+        val user = auth?.currentUser ?: return
         viewModelScope.launch {
             authBusy.value = true
             clearMessages()
@@ -321,7 +348,7 @@ class AuthSessionViewModel(
     }
 
     fun refreshUserAndAccountStatus() {
-        val user = auth.currentUser ?: return
+        val user = auth?.currentUser ?: return
         viewModelScope.launch {
             authBusy.value = true
             clearMessages()
@@ -347,7 +374,7 @@ class AuthSessionViewModel(
         selectedSubjects: List<String>,
         weakSubjects: List<String>
     ) {
-        val user = auth.currentUser ?: return
+        val user = auth?.currentUser ?: return
         viewModelScope.launch {
             authBusy.value = true
             clearMessages()
@@ -376,7 +403,7 @@ class AuthSessionViewModel(
                     CredentialManager.create(activityContext)
                         .clearCredentialState(ClearCredentialStateRequest())
                 }
-                auth.signOut()
+                auth?.signOut()
                 adminCheck.value = false
                 emailVerifiedOverride.value = null
                 cloudError.value = null
