@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-and-test:
@@ -157,6 +157,17 @@ jobs:
       - name: Verify Debug APK Output
         if: steps.build_apk.outcome == 'success'
         run: ls -lh app/build/outputs/apk/debug/*.apk
+
+      - name: Publish APK as a direct GitHub Release download
+        if: steps.build_apk.outcome == 'success' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="debug-apk-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk \\
+            --title "AI Study Guardian Debug APK - Build ${GITHUB_RUN_NUMBER}" \\
+            --notes "Automated debug APK build from commit ${GITHUB_SHA}. This is a direct APK asset; no ZIP extraction is required." \\
+            --prerelease
 
       - name: Upload Debug APK as a direct, non-ZIP artifact
         if: steps.build_apk.outcome == 'success'
