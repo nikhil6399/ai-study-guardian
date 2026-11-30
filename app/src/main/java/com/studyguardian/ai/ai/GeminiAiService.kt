@@ -302,13 +302,13 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Teacher stream timed out", e)
+            Log.e(TAG, "Teacher stream timed out.")
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(
                 subject, mode, question, "Request timed out after 60s"
             )
             emit(AiStreamChunk.Failed("Request timed out after 60 seconds. Showing offline reference instead.", fallback))
         } catch (e: Exception) {
-            Log.e(TAG, "Teacher stream failed", e)
+            Log.e(TAG, "Teacher stream failed (" + e.javaClass.simpleName + ").")
             val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to reach Gemini AI right now."
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(
                 subject, mode, question, errMsg
@@ -463,7 +463,7 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Schedule generation timed out", e)
+            Log.e(TAG, "Schedule generation timed out.")
             LocalAiFallbackEngine.generateLocalTimetable(
                 examTarget = examTarget,
                 subjects = selectedSubjects,
@@ -476,7 +476,7 @@ class GeminiAiService(
                 reason = "Request timed out after 60 seconds"
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Schedule generation failed", e)
+            Log.e(TAG, "Schedule generation failed (" + e.javaClass.simpleName + ").")
             LocalAiFallbackEngine.generateLocalTimetable(
                 examTarget = examTarget,
                 subjects = selectedSubjects,
@@ -602,7 +602,7 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Study planner timed out", e)
+            Log.e(TAG, "Study planner timed out.")
             val err = "Study plan generation timed out after 60 seconds."
             val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
                 profile, subjects, exams, snapshot, planType, err
@@ -616,7 +616,7 @@ class GeminiAiService(
                 fallbackNote = err
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Study planner failed", e)
+            Log.e(TAG, "Study planner failed (" + e.javaClass.simpleName + ").")
             val err = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to generate online study plan right now."
             val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
                 profile, subjects, exams, snapshot, planType, err
@@ -728,12 +728,12 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Weekly report timed out", e)
+            Log.e(TAG, "Weekly report timed out.")
             val err = "Weekly report timed out after 60 seconds."
             val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, err)
             emit(AiStreamChunk.Failed(err, fallback))
         } catch (e: Exception) {
-            Log.e(TAG, "Weekly report failed", e)
+            Log.e(TAG, "Weekly report failed (" + e.javaClass.simpleName + ").")
             val err = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to generate online report right now."
             val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, err)
             emit(AiStreamChunk.Failed(err, fallback))
@@ -792,7 +792,7 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Optional AI classification skipped: ${e.javaClass.simpleName}", e)
+            Log.w(TAG, "Optional AI classification skipped (" + e.javaClass.simpleName + ").")
             null
         }
     }
@@ -987,7 +987,7 @@ class GeminiAiService(
         } catch (e: CancellationException) {
             throw e
         } catch (e: TimeoutCancellationException) {
-            Log.e(TAG, "Mock test generation timed out", e)
+            Log.e(TAG, "Mock test generation timed out.")
             return LocalAiFallbackEngine.generateLocalMockTest(
                 classLabel = classLabel,
                 subject = subject,
@@ -997,7 +997,7 @@ class GeminiAiService(
                 reason = "Request timed out after 60s — loaded offline practice set"
             )
         } catch (e: Exception) {
-            Log.e(TAG, "Mock test generation failed", e)
+            Log.e(TAG, "Mock test generation failed (" + e.javaClass.simpleName + ").")
             return LocalAiFallbackEngine.generateLocalMockTest(
                 classLabel = classLabel,
                 subject = subject,
