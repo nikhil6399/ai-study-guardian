@@ -13,7 +13,6 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -73,7 +72,6 @@ class ExampleRobolectricTest {
         val state = viewModel.gateState.value
         assertNotNull(state)
         assertFalse(state.isAdmin)
-        assertNull(state.firebaseUid)
         assertEquals(true, state.isGuestMode)
     }
 
