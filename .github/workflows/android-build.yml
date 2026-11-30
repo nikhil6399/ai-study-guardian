@@ -158,7 +158,7 @@ jobs:
         run: ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Publish APK as a direct GitHub Release download
-        if: steps.build_apk.outcome == 'success' && github.event_name != 'pull_request'
+        if: steps.build_apk.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
