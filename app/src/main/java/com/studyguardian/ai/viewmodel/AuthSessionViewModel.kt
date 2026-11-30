@@ -14,9 +14,10 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
 
-/** Account-free local session. Firebase Auth/cloud sync have intentionally been removed. */
+/** Account-free local session. Remote authentication and cloud sync are not used. */
 data class SignInDiagnostics(
     val packageName: String = "",
+    val firebaseProjectId: String = "Not used in local-only mode",
     val webClientId: String = "Not used",
     val runtimeSha1: String = "Not used"
 )
@@ -113,7 +114,7 @@ class AuthSessionViewModel(
         error.value = "Email accounts are disabled. Use the local profile on this device."
     }
     fun createAccountWithEmail(@Suppress("UNUSED_PARAMETER") name: String, @Suppress("UNUSED_PARAMETER") email: String, @Suppress("UNUSED_PARAMETER") password: String) {
-        error.value = "Account creation is disabled. No Firebase account is required."
+        error.value = "Account creation is disabled. No account is required."
     }
     fun sendPasswordReset(@Suppress("UNUSED_PARAMETER") email: String) {
         error.value = "Password reset is unavailable because account sign-in was removed."
