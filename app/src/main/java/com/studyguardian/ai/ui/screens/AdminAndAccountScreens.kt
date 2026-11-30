@@ -5,34 +5,31 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Button
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.example.ui.theme.AmberPulse
 import com.example.ui.theme.CyberMint
 import com.studyguardian.ai.ui.components.GuardianCard
 import com.studyguardian.ai.ui.components.GuardianSubScreenTopBar
 import com.studyguardian.ai.viewmodel.SessionGateState
 
 @Composable
-fun FirebaseAccountScreen(
+fun LocalStudentProfileScreen(
     sessionState: SessionGateState,
     onRefreshStatus: () -> Unit,
     onSignOut: () -> Unit,
-    onSignInRequested: () -> Unit = {},
-    onOpenAdminDashboard: () -> Unit,
     onBack: () -> Unit
 ) {
     Scaffold(
         topBar = {
             GuardianSubScreenTopBar(
                 title = "Local Student Profile",
-                subtitle = "No login, Firebase or cloud account",
+                subtitle = "No sign-in or cloud account",
                 onBack = onBack
             )
         }
@@ -42,9 +39,13 @@ fun FirebaseAccountScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             GuardianCard(glowAccent = CyberMint) {
-                Text("Guest / Local Mode", style = MaterialTheme.typography.titleLarge, color = CyberMint)
-                Text("Your student profile, study progress and settings are stored on this device.")
-                Text("No account is created and no account data is sent to a cloud database.")
+                Text(
+                    sessionState.localProfile?.name?.ifBlank { "Guest Scholar" } ?: "Guest Scholar",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = CyberMint
+                )
+                Text("Your study profile, progress, preferences and settings are stored locally on this device.")
+                Text("No account is created and no account data is sent to a developer cloud database.")
             }
             Button(onClick = onRefreshStatus, modifier = Modifier.fillMaxWidth()) {
                 Text("Refresh local profile")
@@ -52,34 +53,6 @@ fun FirebaseAccountScreen(
             OutlinedButton(onClick = onSignOut, modifier = Modifier.fillMaxWidth()) {
                 Text("Continue in Local Mode")
             }
-        }
-    }
-}
-
-@Composable
-fun AdminRouteScreen(
-    sessionState: SessionGateState,
-    onRefreshStatus: () -> Unit,
-    onBack: () -> Unit
-) {
-    Scaffold(
-        topBar = {
-            GuardianSubScreenTopBar(
-                title = "Admin tools removed",
-                subtitle = "This app now works without remote accounts",
-                onBack = onBack
-            )
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier.fillMaxSize().padding(padding).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            GuardianCard(glowAccent = AmberPulse) {
-                Text("Local-only app", style = MaterialTheme.typography.titleLarge)
-                Text("Remote user management and server admin controls are not available without a cloud service.")
-            }
-            OutlinedButton(onClick = onRefreshStatus) { Text("Refresh local session") }
         }
     }
 }
