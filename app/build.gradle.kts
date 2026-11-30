@@ -69,10 +69,15 @@ android {
     unitTests {
       isIncludeAndroidResources = true
       all {
-        it.systemProperty(
-          "robolectric.dependency.dir",
-          "/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7"
+        // AI Studio may provide this cached Android runtime, but GitHub runners do not.
+        // Use the local cache only when the exact Robolectric runtime JAR exists;
+        // otherwise let Robolectric resolve it from its normal dependency repository.
+        val cachedRuntime = file(
+          "/home/appuser/.m2/repository/org/robolectric/android-all-instrumented/16-robolectric-13921718-i7/android-all-instrumented-16-robolectric-13921718-i7.jar"
         )
+        if (cachedRuntime.isFile) {
+          it.systemProperty("robolectric.dependency.dir", cachedRuntime.parentFile.absolutePath)
+        }
       }
     }
   }
