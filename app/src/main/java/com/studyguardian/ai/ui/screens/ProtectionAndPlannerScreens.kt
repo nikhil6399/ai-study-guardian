@@ -66,10 +66,13 @@ import com.example.ui.theme.VioletAI
 import com.studyguardian.ai.domain.BreakPermissionMode
 import com.studyguardian.ai.domain.UiState
 import com.studyguardian.ai.domain.UnknownContentRule
+import com.studyguardian.ai.ui.components.AppIconBadge
 import com.studyguardian.ai.ui.components.GlowingStatusPill
 import com.studyguardian.ai.ui.components.GuardianCard
 import com.studyguardian.ai.ui.components.GuardianSubScreenTopBar
 import com.studyguardian.ai.ui.components.SectionHeader
+import com.studyguardian.ai.ui.components.VisualAppChooserSection
+import com.studyguardian.ai.ui.components.VisualAppPickerDialog
 import com.studyguardian.ai.utils.TimeUtils
 import com.studyguardian.ai.viewmodel.BlockerViewModel
 import com.studyguardian.ai.viewmodel.PlannerViewModel
@@ -286,9 +289,17 @@ fun SmartProtectionScreen(
                     }
                 }
 
-                // 5. Educational Allowlist & Custom Blocklist
+                // 5. Visual Installed App Chooser (Shows real app icons & names for easy selection)
                 item {
-                    SectionHeader("Allowlist, Blocklist & Exceptions")
+                    SectionHeader("Allowlist, Blocklist & Phone Apps")
+                }
+                item {
+                    VisualAppChooserSection(
+                        installedApps = state.installedApps,
+                        appRules = state.appRules,
+                        onSetRule = { pkg, label, type -> viewModel.setAppRule(pkg, label, type) },
+                        onRemoveRule = { pkg -> viewModel.removeAppRule(pkg) }
+                    )
                 }
                 item {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -318,13 +329,14 @@ fun SmartProtectionScreen(
                     GuardianCard {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            AppIconBadge(packageName = rule.packageName, appLabel = rule.appLabel, size = 40.dp)
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(rule.appLabel, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "${rule.ruleType} • ${rule.packageName}",
+                                    text = if (rule.ruleType == "BLOCKLIST") "Blocked App" else "Allowed App",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = if (rule.ruleType == "BLOCKLIST") AlertCoral else CyberMint
                                 )
@@ -355,9 +367,10 @@ fun SmartProtectionScreen(
                         GuardianCard(glowAccent = if (ev.isFalsePositive) CyberMint else AlertCoral) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
+                                AppIconBadge(packageName = ev.packageName, appLabel = ev.appLabel, size = 38.dp)
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text("${ev.appLabel} (${ev.categoryName})", style = MaterialTheme.typography.titleMedium)
                                     Text(ev.reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -407,27 +420,14 @@ fun SmartProtectionScreen(
     }
 
     if (showAppPickerDialog) {
-        AlertDialog(
-            onDismissRequest = { showAppPickerDialog = false },
-            title = { Text("Select App for $pickerRuleType") },
-            text = {
-                LazyColumn(modifier = Modifier.height(320.dp)) {
-                    items(state.installedApps, key = { it.packageName }) { app ->
-                        TextButton(
-                            onClick = {
-                                viewModel.setAppRule(app.packageName, app.label, pickerRuleType)
-                                showAppPickerDialog = false
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("${app.label} (${app.packageName})", modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                }
+        VisualAppPickerDialog(
+            title = if (pickerRuleType == "BLOCKLIST") "Select App to Block" else "Select App to Allow",
+            installedApps = state.installedApps,
+            onPick = { app ->
+                viewModel.setAppRule(app.packageName, app.label, pickerRuleType)
+                showAppPickerDialog = false
             },
-            confirmButton = {
-                TextButton(onClick = { showAppPickerDialog = false }) { Text("Close") }
-            }
+            onDismiss = { showAppPickerDialog = false }
         )
     }
 }

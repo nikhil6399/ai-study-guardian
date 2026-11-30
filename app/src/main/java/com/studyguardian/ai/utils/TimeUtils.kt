@@ -67,9 +67,14 @@ object TimeUtils {
 
     fun formatSecondsTimer(totalSeconds: Int): String {
         val safe = totalSeconds.coerceAtLeast(0)
-        val mins = safe / 60
+        val hrs = safe / 3600
+        val mins = (safe % 3600) / 60
         val secs = safe % 60
-        return "%02d:%02d".format(mins, secs)
+        return if (hrs > 0) {
+            String.format(java.util.Locale.US, "%02d:%02d:%02d", hrs, mins, secs)
+        } else {
+            String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
+        }
     }
 
     fun formatEpochDay(epochDay: Long): String {

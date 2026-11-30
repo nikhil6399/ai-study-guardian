@@ -1,19 +1,22 @@
 package com.example
 
-import android.app.Application
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ui.theme.AIStudyGuardianTheme
+import com.google.firebase.FirebaseApp
 import com.studyguardian.ai.ai.configureAppCheck
 import com.studyguardian.ai.navigation.StudyGuardianAppShell
+import com.studyguardian.ai.studytube.StudyTubeShortcutHelper
 import com.studyguardian.ai.ui.screens.AuthScreen
 import com.studyguardian.ai.ui.screens.EmailVerificationScreen
 import com.studyguardian.ai.ui.screens.GeminiApiSetupScreen
@@ -27,11 +30,25 @@ import com.studyguardian.ai.viewmodel.GuardianViewModelFactory
 import com.studyguardian.ai.viewmodel.MainViewModel
 
 class MainActivity : ComponentActivity() {
+    private var pendingDestination by mutableStateOf<String?>(null)
+    private var launchNonce by mutableIntStateOf(0)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(StudyTubeShortcutHelper.EXTRA_OPEN_DEST)?.let { dest ->
+            pendingDestination = dest
+            launchNonce += 1
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         // STEP 1: Configure Firebase App Check with launch intent before any UI, ViewModels, or Firebase operations
         configureAppCheck(this, intent)
+        com.studyguardian.ai.ads.UnityAdsHelper.initialize(this)
+        pendingDestination = intent?.getStringExtra(StudyTubeShortcutHelper.EXTRA_OPEN_DEST)
 
         enableEdgeToEdge()
 
@@ -45,6 +62,9 @@ class MainActivity : ComponentActivity() {
             val gateState by authViewModel.gateState.collectAsStateWithLifecycle()
 
             var apiStepDismissed by remember(gateState.firebaseUid, gateState.isGuestMode) { mutableStateOf(false) }
+            val firebaseAiAvailable = remember {
+                runCatching { FirebaseApp.getApps(applicationContext).isNotEmpty() }.getOrDefault(false)
+            }
 
             AIStudyGuardianTheme(themeMode = settingsState.themeMode) {
                 when {
@@ -62,10 +82,14 @@ class MainActivity : ComponentActivity() {
                                 isBusy = gateState.isAuthBusy,
                                 errorMessage = gateState.authErrorMessage,
                                 feedbackMessage = gateState.authFeedbackMessage,
+                                diagnostics = gateState.diagnostics,
                                 onGoogleSignIn = { authViewModel.signInWithGoogle(this@MainActivity) },
                                 onTrySilentSignIn = { authViewModel.trySilentGoogleSignIn(this@MainActivity) },
                                 onContinueAsGuest = { authViewModel.continueAsGuest() },
-                                onSignInLocally = { name -> authViewModel.signInLocally(name) }
+                                onSignInLocally = { name -> authViewModel.signInLocally(name) },
+                                onEmailSignIn = { email, pass -> authViewModel.signInWithEmail(email, pass) },
+                                onEmailSignUp = { name, email, pass -> authViewModel.createAccountWithEmail(name, email, pass) },
+                                onPasswordReset = { email -> authViewModel.sendPasswordReset(email) }
                             )
                         }
                     }
@@ -88,7 +112,7 @@ class MainActivity : ComponentActivity() {
                             onSignOut = { authViewModel.signOut(this@MainActivity) }
                         )
                     }
-                    !gateState.aiKeyState.hasKey && !gateState.aiKeyState.setupSkipped && !apiStepDismissed -> {
+                    !gateState.isGuestMode && !firebaseAiAvailable && !gateState.aiKeyState.hasKey && !gateState.aiKeyState.setupSkipped && !apiStepDismissed -> {
                         GeminiApiSetupScreen(
                             viewModel = aiSettingsViewModel,
                             isFirstLaunchFlow = true,
@@ -106,6 +130,9 @@ class MainActivity : ComponentActivity() {
                     else -> {
                         StudyGuardianAppShell(
                             sessionState = gateState,
+                            launchDestination = pendingDestination,
+                            launchNonce = launchNonce,
+                            onLaunchDestinationHandled = { pendingDestination = null },
                             onRefreshSession = { authViewModel.refreshUserAndAccountStatus() },
                             onSignOut = { authViewModel.signOut(this@MainActivity) },
                             onSignInRequested = { authViewModel.signInWithGoogle(this@MainActivity) }

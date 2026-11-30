@@ -32,6 +32,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,7 +48,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.studyguardian.ai.studytube.StudyTubeShortcutHelper
 import com.studyguardian.ai.ui.screens.AdminRouteScreen
+import com.studyguardian.ai.ui.screens.AiMockTestScreen
 import com.studyguardian.ai.ui.screens.AiScheduleGeneratorScreen
 import com.studyguardian.ai.ui.screens.AiTeacherScreen
 import com.studyguardian.ai.ui.screens.AnalyticsScreen
@@ -65,19 +68,21 @@ import com.studyguardian.ai.ui.screens.SmartProtectionScreen
 import com.studyguardian.ai.ui.screens.StudyAlarmsScreen
 import com.studyguardian.ai.ui.screens.StudyMusicScreen
 import com.studyguardian.ai.ui.screens.StudyPlannerScreen
+import com.studyguardian.ai.ui.screens.StudyTubeScreen
 import com.studyguardian.ai.ui.screens.SubjectManagerScreen
 import com.studyguardian.ai.viewmodel.AiSettingsViewModel
 import com.studyguardian.ai.viewmodel.AiTeacherViewModel
+import com.studyguardian.ai.viewmodel.AlarmViewModel
 import com.studyguardian.ai.viewmodel.AnalyticsViewModel
 import com.studyguardian.ai.viewmodel.BlockerViewModel
 import com.studyguardian.ai.viewmodel.DashboardViewModel
 import com.studyguardian.ai.viewmodel.ExamViewModel
 import com.studyguardian.ai.viewmodel.FocusViewModel
 import com.studyguardian.ai.viewmodel.GuardianViewModelFactory
+import com.studyguardian.ai.viewmodel.MockTestViewModel
 import com.studyguardian.ai.viewmodel.PlannerViewModel
 import com.studyguardian.ai.viewmodel.ProfileSettingsViewModel
 import com.studyguardian.ai.viewmodel.ScheduleViewModel
-import com.studyguardian.ai.viewmodel.AlarmViewModel
 import com.studyguardian.ai.viewmodel.SessionGateState
 import com.studyguardian.ai.viewmodel.StudyMusicViewModel
 
@@ -101,6 +106,9 @@ private val bottomTabs = listOf(
 @Composable
 fun StudyGuardianAppShell(
     sessionState: SessionGateState,
+    launchDestination: String? = null,
+    launchNonce: Int = 0,
+    onLaunchDestinationHandled: () -> Unit = {},
     onRefreshSession: () -> Unit,
     onSignOut: () -> Unit,
     onSignInRequested: () -> Unit = {}
@@ -114,6 +122,23 @@ fun StudyGuardianAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
     val uidKey = sessionState.firebaseUid ?: "guest"
+
+    LaunchedEffect(launchDestination, launchNonce) {
+        when (launchDestination) {
+            StudyTubeShortcutHelper.DEST_STUDY_TUBE -> {
+                navController.navigate(AppRoute.StudyTube) {
+                    launchSingleTop = true
+                }
+                onLaunchDestinationHandled()
+            }
+            StudyTubeShortcutHelper.DEST_MOCK_TEST -> {
+                navController.navigate(AppRoute.AiMockTest) {
+                    launchSingleTop = true
+                }
+                onLaunchDestinationHandled()
+            }
+        }
+    }
 
     val isTopLevelRoute = bottomTabs.any { tab -> currentDest?.hasRoute(tab.route::class) == true }
 
@@ -350,6 +375,18 @@ fun StudyGuardianAppShell(
                         composable<AppRoute.StudyAlarms> {
                             val vm: AlarmViewModel = viewModel(key = "alarm_$uidKey", factory = factory)
                             StudyAlarmsScreen(
+                                viewModel = vm,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.StudyTube> {
+                            StudyTubeScreen(
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable<AppRoute.AiMockTest> {
+                            val vm: MockTestViewModel = viewModel(key = "mock_test_$uidKey", factory = factory)
+                            AiMockTestScreen(
                                 viewModel = vm,
                                 onBack = { navController.popBackStack() }
                             )

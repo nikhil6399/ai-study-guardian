@@ -4,6 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.graphics.drawable.toBitmap
 
 data class InstalledAppInfo(
     val packageName: String,
@@ -47,6 +50,15 @@ object InstalledAppsHelper {
             pm.getApplicationLabel(appInfo).toString()
         } catch (_: Exception) {
             packageName
+        }
+    }
+
+    fun loadAppIconBitmap(context: Context, packageName: String, sizePx: Int = 96): ImageBitmap? {
+        return try {
+            val drawable = context.packageManager.getApplicationIcon(packageName)
+            drawable.toBitmap(width = sizePx, height = sizePx).asImageBitmap()
+        } catch (_: Exception) {
+            null
         }
     }
 }

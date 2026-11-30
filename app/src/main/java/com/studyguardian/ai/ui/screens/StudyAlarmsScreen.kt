@@ -2,6 +2,8 @@ package com.studyguardian.ai.ui.screens
 
 import android.app.TimePickerDialog
 import android.content.Intent
+import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -49,9 +51,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.R
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.AmberPulse
 import com.example.ui.theme.CyberMint
@@ -80,8 +84,8 @@ fun StudyAlarmsScreen(
     Scaffold(
         topBar = {
             GuardianSubScreenTopBar(
-                title = "Study Alarms",
-                subtitle = "Exact wake-up & study block alarms (Offline ready)",
+                title = stringResource(R.string.alarms_title),
+                subtitle = stringResource(R.string.alarms_subtitle),
                 onBack = onBack
             )
         },
@@ -132,7 +136,12 @@ fun StudyAlarmsScreen(
                                 OutlinedButton(
                                     onClick = {
                                         runCatching {
-                                            val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM)
+                                            val pkgUri = Uri.fromParts("package", context.packageName, null)
+                                            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri)
+                                            } else {
+                                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkgUri)
+                                            }
                                             context.startActivity(intent)
                                         }
                                     }

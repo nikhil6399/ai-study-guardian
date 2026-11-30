@@ -3,6 +3,8 @@ package com.studyguardian.ai.viewmodel
 import android.annotation.SuppressLint
 import android.app.Application
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -22,6 +24,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import com.google.firebase.auth.userProfileChangeRequest
+import java.security.MessageDigest
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.repository.GuardianRepository
 import com.studyguardian.ai.repository.StudentAccountRepository
@@ -60,6 +64,13 @@ internal fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
+data class SignInDiagnostics(
+    val packageName: String = "",
+    val firebaseProjectId: String = "Not configured",
+    val webClientId: String = "Missing",
+    val runtimeSha1: String = "Unavailable"
+)
+
 data class SessionGateState(
     val showSplash: Boolean = true,
     val firebaseUid: String? = null,
@@ -75,7 +86,8 @@ data class SessionGateState(
     val isAuthBusy: Boolean = false,
     val authFeedbackMessage: String? = null,
     val authErrorMessage: String? = null,
-    val welcomeCompleted: Boolean = false
+    val welcomeCompleted: Boolean = false,
+    val diagnostics: SignInDiagnostics = SignInDiagnostics()
 )
 
 private fun resolveFirebaseAuthOrNull(context: Context): FirebaseAuth? {
@@ -105,6 +117,7 @@ class AuthSessionViewModel(
     private val emailVerifiedOverride = MutableStateFlow<Boolean?>(null)
     private val adminCheck = MutableStateFlow(false)
     private val cloudError = MutableStateFlow<String?>(null)
+    private val diagnosticsSnapshot = resolveSignInDiagnostics(application)
     @Volatile
     private var syncedUid: String? = null
 
@@ -181,9 +194,10 @@ class AuthSessionViewModel(
             isAuthBusy = busy,
             authFeedbackMessage = feedback,
             authErrorMessage = error,
-            welcomeCompleted = welcomeDone || user != null || isGuest
+            welcomeCompleted = welcomeDone || user != null || isGuest,
+            diagnostics = diagnosticsSnapshot
         )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, SessionGateState())
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, SessionGateState(diagnostics = diagnosticsSnapshot))
 
     init {
         viewModelScope.launch {
@@ -270,25 +284,47 @@ class AuthSessionViewModel(
                     return@launch
                 }
                 val credentialManager = CredentialManager.create(activityContext)
-                val googleSignInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
-                val request = GetCredentialRequest.Builder()
-                    .addCredentialOption(googleSignInOption)
-                    .build()
-
-                val response = credentialManager.getCredential(
-                    context = activityContext,
-                    request = request
-                )
+                val response = try {
+                    val googleSignInOption = GetSignInWithGoogleOption.Builder(webClientId).build()
+                    val request = GetCredentialRequest.Builder()
+                        .addCredentialOption(googleSignInOption)
+                        .build()
+                    credentialManager.getCredential(
+                        context = activityContext,
+                        request = request
+                    )
+                } catch (primaryErr: NoCredentialException) {
+                    Log.w(AUTH_TAG, "Primary SignInWithGoogleOption returned NoCredentialException; retrying with filterByAuthorizedAccounts=false", primaryErr)
+                    val googleIdOption = GetGoogleIdOption.Builder()
+                        .setFilterByAuthorizedAccounts(false)
+                        .setServerClientId(webClientId)
+                        .setAutoSelectEnabled(false)
+                        .build()
+                    val fallbackRequest = GetCredentialRequest.Builder()
+                        .addCredentialOption(googleIdOption)
+                        .build()
+                    credentialManager.getCredential(
+                        context = activityContext,
+                        request = fallbackRequest
+                    )
+                }
                 handleCredentialResponse(firebaseAuth, response.credential)
             } catch (e: GetCredentialCancellationException) {
-                Log.w(AUTH_TAG, "Google Sign-In cancelled or dismissed: ${e.message}", e)
-                authError.value = "Sign-in was cancelled. Please select a Google account to continue."
+                Log.e(AUTH_TAG, "Google Sign-In cancelled/config error. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
+                authError.value = if (detail != null && !detail.contains("cancel", ignoreCase = true)) {
+                    "Google Sign-In stopped (${e.type}: $detail). Check SHA-1/Web Client ID or use Start Locally."
+                } else {
+                    "Sign-in was cancelled. Select a Google account or use 'Start Locally' without Firebase."
+                }
             } catch (e: NoCredentialException) {
-                Log.w(AUTH_TAG, "No Google credentials available: ${e.message}", e)
-                authError.value = "No Google account found on this device. Add a Google account in device settings."
+                Log.e(AUTH_TAG, "No Google credentials. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                authError.value = "No Google account found on this device. Add one in Settings or use 'Start Locally'."
             } catch (e: GetCredentialException) {
-                Log.e(AUTH_TAG, "Credential Manager sign-in failed", e)
-                authError.value = e.localizedMessage ?: "Google Sign-In failed. Please try again."
+                Log.e(AUTH_TAG, "Credential Manager error. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                authError.value = e.errorMessage?.toString()
+                    ?: e.localizedMessage
+                    ?: "Google Sign-In failed. Please try again or use 'Start Locally'."
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
@@ -355,6 +391,180 @@ class AuthSessionViewModel(
         } else {
             authError.value = "Unsupported credential type returned."
         }
+    }
+
+    fun signInWithEmail(email: String, password: String) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            authError.value = "Please enter a valid Gmail or email address."
+            return
+        }
+        if (password.length < 6) {
+            authError.value = "Password must be at least 6 characters."
+            return
+        }
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            authError.value = "Firebase is not configured in this APK. Use 'Start Locally' or add google-services.json."
+            return
+        }
+        if (authBusy.value) return
+
+        viewModelScope.launch {
+            authBusy.value = true
+            clearMessages()
+            try {
+                val res = firebaseAuth.signInWithEmailAndPassword(cleanEmail, password).await()
+                val user = res.user
+                if (user != null) {
+                    guardianRepo.setGuestMode(false)
+                    emailVerifiedOverride.value = user.isEmailVerified
+                    syncedUid = user.uid
+                    syncAccountAndAdminOnAuth(user)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(AUTH_TAG, "Email sign-in failed", e)
+                authError.value = mapEmailAuthError(e)
+            } finally {
+                authBusy.value = false
+            }
+        }
+    }
+
+    fun createAccountWithEmail(name: String, email: String, password: String) {
+        val cleanEmail = email.trim()
+        val cleanName = name.trim().ifBlank { "Student" }
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            authError.value = "Please enter a valid Gmail or email address."
+            return
+        }
+        if (password.length < 6) {
+            authError.value = "Password must be at least 6 characters."
+            return
+        }
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            authError.value = "Firebase is not configured in this APK. Use 'Start Locally' or add google-services.json."
+            return
+        }
+        if (authBusy.value) return
+
+        viewModelScope.launch {
+            authBusy.value = true
+            clearMessages()
+            try {
+                val res = firebaseAuth.createUserWithEmailAndPassword(cleanEmail, password).await()
+                val user = res.user
+                if (user != null) {
+                    runCatching {
+                        user.updateProfile(userProfileChangeRequest { displayName = cleanName }).await()
+                    }
+                    runCatching { user.sendEmailVerification().await() }
+                    guardianRepo.setGuestMode(false)
+                    emailVerifiedOverride.value = user.isEmailVerified
+                    syncedUid = user.uid
+                    syncAccountAndAdminOnAuth(user)
+                    authFeedback.value = "Account created for $cleanEmail! Check your Gmail inbox for verification link."
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(AUTH_TAG, "Email account creation failed", e)
+                authError.value = mapEmailAuthError(e)
+            } finally {
+                authBusy.value = false
+            }
+        }
+    }
+
+    fun sendPasswordReset(email: String) {
+        val cleanEmail = email.trim()
+        if (cleanEmail.isBlank() || !cleanEmail.contains("@")) {
+            authError.value = "Enter your Gmail / email address first to receive a password reset link."
+            return
+        }
+        val firebaseAuth = auth
+        if (firebaseAuth == null) {
+            authError.value = "Firebase is not configured in this APK."
+            return
+        }
+        if (authBusy.value) return
+
+        viewModelScope.launch {
+            authBusy.value = true
+            clearMessages()
+            try {
+                firebaseAuth.sendPasswordResetEmail(cleanEmail).await()
+                authFeedback.value = "Password reset link sent to $cleanEmail."
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(AUTH_TAG, "Password reset failed", e)
+                authError.value = mapEmailAuthError(e)
+            } finally {
+                authBusy.value = false
+            }
+        }
+    }
+
+    private fun mapEmailAuthError(e: Exception): String {
+        val msg = e.localizedMessage.orEmpty()
+        return when {
+            msg.contains("CONFIGURATION_NOT_FOUND", ignoreCase = true) ||
+                msg.contains("OPERATION_NOT_ALLOWED", ignoreCase = true) ->
+                "Enable Email/Password provider in Firebase Console → Authentication → Sign-in method (for project: ${diagnosticsSnapshot.firebaseProjectId})."
+            msg.contains("INVALID_LOGIN_CREDENTIALS", ignoreCase = true) ||
+                msg.contains("wrong-password", ignoreCase = true) ->
+                "Incorrect email or password. Use Forgot Password or check your Gmail address."
+            msg.contains("EMAIL_EXISTS", ignoreCase = true) ||
+                msg.contains("already in use", ignoreCase = true) ->
+                "This Gmail address already has an account. Switch to Sign In instead."
+            else -> msg.ifBlank { "Email authentication failed. Please try again." }
+        }
+    }
+
+    @SuppressLint("DiscouragedApi")
+    @Suppress("DEPRECATION")
+    private fun resolveSignInDiagnostics(context: Context): SignInDiagnostics {
+        val pkg = context.packageName
+        val projectId = runCatching {
+            if (FirebaseApp.getApps(context).isEmpty()) FirebaseApp.initializeApp(context)
+            FirebaseApp.getApps(context).firstOrNull()?.options?.projectId
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Not configured"
+
+        val webClient = resolveWebClientId(context) ?: "Missing"
+
+        val sha1 = runCatching {
+            val pm = context.packageManager
+            val rawSigBytes: ByteArray? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES)
+                val signingInfo = info.signingInfo
+                val certs = if (signingInfo?.hasMultipleSigners() == true) {
+                    signingInfo.apkContentsSigners
+                } else {
+                    signingInfo?.signingCertificateHistory
+                }
+                certs?.firstOrNull()?.toByteArray()
+            } else {
+                val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNATURES)
+                info.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (rawSigBytes != null) {
+                val digest = MessageDigest.getInstance("SHA-1").digest(rawSigBytes)
+                digest.joinToString(":") { String.format(java.util.Locale.US, "%02X", it) }
+            } else {
+                "Unavailable"
+            }
+        }.getOrDefault("Unavailable")
+
+        return SignInDiagnostics(
+            packageName = pkg,
+            firebaseProjectId = projectId,
+            webClientId = webClient,
+            runtimeSha1 = sha1
+        )
     }
 
     fun sendEmailVerification() {

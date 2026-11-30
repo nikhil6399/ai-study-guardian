@@ -156,7 +156,9 @@ class ScheduleViewModel(private val repository: GuardianRepository) : ViewModel(
         dailyHours: Float,
         preferredTimeLabel: String,
         preferredStartHour: Int,
-        breakCount: Int
+        breakCount: Int,
+        studyBlockMinutes: Int = 60,
+        restBlockMinutes: Int = 15
     ) {
         viewModelScope.launch {
             _aiProposalState.value = UiState.Loading
@@ -168,7 +170,9 @@ class ScheduleViewModel(private val repository: GuardianRepository) : ViewModel(
                 dailyHours = dailyHours,
                 preferredTimeLabel = preferredTimeLabel,
                 preferredStartHour = preferredStartHour,
-                breakCount = breakCount
+                breakCount = breakCount,
+                studyBlockMinutes = studyBlockMinutes,
+                restBlockMinutes = restBlockMinutes
             )
             _aiProposalState.value = UiState.Success(proposal)
         }

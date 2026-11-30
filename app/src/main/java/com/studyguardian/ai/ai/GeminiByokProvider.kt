@@ -312,7 +312,9 @@ class GeminiByokProvider : AiProvider {
     }.flowOn(Dispatchers.IO)
 
     private fun resolveModelForCall(apiKey: String, preferredModel: String?): String? {
-        if (!preferredModel.isNullOrBlank()) return preferredModel
+        if (!preferredModel.isNullOrBlank() && DEPRECATED_MODEL_PREFIXES.none { preferredModel.startsWith(it) }) {
+            return preferredModel
+        }
         val discovered = fetchSupportedModels(apiKey).getOrNull().orEmpty()
         return selectBestFreeTierModel(discovered) ?: PREFERRED_MODEL_ORDER.first()
     }
@@ -428,10 +430,15 @@ class GeminiByokProvider : AiProvider {
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
 
         private val PREFERRED_MODEL_ORDER = listOf(
-            "gemini-2.5-flash",
-            "gemini-2.5-flash-lite",
-            "gemini-2.0-flash",
-            "gemini-2.0-flash-lite"
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite"
+        )
+
+        private val DEPRECATED_MODEL_PREFIXES = listOf(
+            "gemini-1.5",
+            "gemini-pro",
+            "gemini-2.0",
+            "gemini-2.5"
         )
     }
 }

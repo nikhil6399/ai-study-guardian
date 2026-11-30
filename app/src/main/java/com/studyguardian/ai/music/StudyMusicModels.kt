@@ -103,12 +103,12 @@ fun formatDurationMs(durationMs: Long): String {
     val safeSec = (durationMs.coerceAtLeast(0L) / 1000L).toInt()
     val mins = safeSec / 60
     val secs = safeSec % 60
-    return "%02d:%02d".format(mins, secs)
+    return String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
 }
 
 fun formatTimerSeconds(totalSeconds: Int): String {
     val safe = totalSeconds.coerceAtLeast(0)
     val mins = safe / 60
     val secs = safe % 60
-    return "%02d:%02d".format(mins, secs)
+    return String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
 }

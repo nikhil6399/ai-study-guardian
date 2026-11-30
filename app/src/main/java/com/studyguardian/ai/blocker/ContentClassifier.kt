@@ -20,14 +20,12 @@ object ShortsReelsDetector {
         "reel_watch_fragment_root",
         "shorts_player",
         "reel_recycler",
-        "youtube shorts",
-        "shorts",
-        "short",
-        "reel",
-        "reels",
         "browse_feed_shorts",
-        "rich_grid_renderer",
-        "shelf_renderer"
+        "shorts_shelf",
+        "reel_shelf",
+        "youtube shorts",
+        "#shorts",
+        "shorts"
     )
 
     private val instagramReelIndicators = listOf(
@@ -43,6 +41,8 @@ object ShortsReelsDetector {
         "reels_player",
         "reels"
     )
+
+    private val wordBoundaryRegex = Regex("""(?:^|\b)#?shorts?(?:\b|$)""")
 
     /**
      * Uses only accessible view IDs and visible UI labels exposed by Android AccessibilityService.
@@ -68,13 +68,17 @@ object ShortsReelsDetector {
         }
 
         if (packageName == "com.google.android.youtube" && settings.blockYoutubeShorts) {
-            val matched = combined.any { token ->
-                youtubeShortIndicators.any { ind ->
-                    if (ind == "shorts") token.trim() == "shorts" || token.contains("youtube shorts")
-                    else token.contains(ind)
-                }
+            val matchedByViewId = lowerIds.any { id ->
+                youtubeShortIndicators.any { ind -> id.contains(ind) }
             }
-            if (matched) {
+            val matchedByText = lowerTexts.any { token ->
+                val trimmed = token.trim()
+                trimmed == "shorts" ||
+                    trimmed.contains("youtube shorts") ||
+                    trimmed.contains("#shorts") ||
+                    (trimmed.contains("shorts") && wordBoundaryRegex.containsMatchIn(trimmed))
+            }
+            if (matchedByViewId || matchedByText) {
                 return ShortFormMatch(
                     detected = true,
                     platformLabel = "YouTube Shorts",

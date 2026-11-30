@@ -99,6 +99,7 @@ class GuardianViewModelFactory(
             modelClass.isAssignableFrom(ProfileSettingsViewModel::class.java) ->
                 ProfileSettingsViewModel(repo, accountRepo) as T
             modelClass.isAssignableFrom(AlarmViewModel::class.java) -> AlarmViewModel(application) as T
+            modelClass.isAssignableFrom(MockTestViewModel::class.java) -> MockTestViewModel(repo) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }

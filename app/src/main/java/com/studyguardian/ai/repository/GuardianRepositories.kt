@@ -23,7 +23,9 @@ import com.studyguardian.ai.database.StudyGuardianDatabase
 import com.studyguardian.ai.domain.AiTeacherMode
 import com.studyguardian.ai.domain.ExamTargetType
 import com.studyguardian.ai.domain.FocusTimerUiState
+import com.studyguardian.ai.domain.GeneratedMockTest
 import com.studyguardian.ai.domain.GeneratedScheduleProposal
+import com.studyguardian.ai.domain.MockTestPattern
 import com.studyguardian.ai.utils.TimeUtils
 import kotlinx.coroutines.flow.Flow
 import org.json.JSONArray
@@ -249,10 +251,13 @@ class GuardianRepository(
         dailyHours: Float,
         preferredTimeLabel: String,
         preferredStartHour: Int,
-        breakCount: Int
+        breakCount: Int,
+        studyBlockMinutes: Int = 60,
+        restBlockMinutes: Int = 15
     ): GeneratedScheduleProposal = aiService.generateTimetableProposal(
         examTarget, examDateLabel, selectedSubjects, weakSubjects,
-        dailyHours, preferredTimeLabel, preferredStartHour, breakCount
+        dailyHours, preferredTimeLabel, preferredStartHour, breakCount,
+        studyBlockMinutes, restBlockMinutes
     )
 
     suspend fun generateAndSaveStudyPlan(
@@ -286,6 +291,22 @@ class GuardianRepository(
         subjects: List<SubjectEntity>,
         snapshot: StudyAnalyticsSnapshot
     ): Flow<AiStreamChunk> = aiService.generateWeeklyReportStream(profile, subjects, snapshot)
+
+    suspend fun generateClassMockTest(
+        classLabel: String,
+        subject: String,
+        pattern: MockTestPattern,
+        topicFocus: String,
+        questionCount: Int,
+        onProgress: (String) -> Unit = {}
+    ): GeneratedMockTest = aiService.generateClassMockTest(
+        classLabel = classLabel,
+        subject = subject,
+        pattern = pattern,
+        topicFocus = topicFocus,
+        questionCount = questionCount,
+        onProgress = onProgress
+    )
 
     suspend fun upsertAlarm(alarm: StudyAlarmEntity): Long {
         return db.alarmDao().upsertAlarm(alarm)

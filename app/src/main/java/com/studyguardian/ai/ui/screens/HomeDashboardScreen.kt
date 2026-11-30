@@ -18,31 +18,41 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.AddToHomeScreen
 import androidx.compose.material.icons.filled.Analytics
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.LocalFireDepartment
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Psychology
+import androidx.compose.material.icons.filled.Quiz
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +70,7 @@ import com.example.ui.theme.NavyVoid
 import com.example.ui.theme.VioletAI
 import com.studyguardian.ai.domain.ExamTargetType
 import com.studyguardian.ai.navigation.AppRoute
+import com.studyguardian.ai.studytube.StudyTubeShortcutHelper
 import com.studyguardian.ai.ui.components.FocusScoreRing
 import com.studyguardian.ai.ui.components.GlowingStatusPill
 import com.studyguardian.ai.ui.components.GuardianBarChart
@@ -76,8 +87,10 @@ fun HomeDashboardScreen(
     viewModel: DashboardViewModel,
     onNavigate: (AppRoute) -> Unit
 ) {
+    val context = LocalContext.current
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var shortcutFeedback by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -349,12 +362,115 @@ fun HomeDashboardScreen(
                 }
             }
 
-            // 4. All 8 Quick Action Buttons
+            // 4. Featured StudyTube + Pin to Device Home Screen
+            item {
+                GuardianCard(
+                    glowAccent = CyberMint,
+                    modifier = Modifier.testTag("dashboard_studytube_card")
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.PlayCircle,
+                                contentDescription = "StudyTube",
+                                tint = CyberMint,
+                                modifier = Modifier.size(32.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = "StudyTube (Real YouTube • Zero Shorts)",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = CyberMint
+                                )
+                                Text(
+                                    text = "Watch only Study, Coding & Tech videos with Shorts & distractions blocked.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { onNavigate(AppRoute.StudyTube) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dashboard_open_studytube_button"),
+                            colors = ButtonDefaults.buttonColors(containerColor = CyberMint, contentColor = NavyVoid)
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Open StudyTube", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val ok = StudyTubeShortcutHelper.requestPinStudyTubeShortcut(context)
+                                shortcutFeedback = if (ok) {
+                                    "StudyTube icon sent to your phone Home Screen!"
+                                } else {
+                                    "Auto-pinning is unavailable on this launcher."
+                                }
+                            },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .testTag("dashboard_pin_studytube_button")
+                        ) {
+                            Icon(Icons.AutoMirrored.Filled.AddToHomeScreen, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.size(6.dp))
+                            Text("Add to Home", maxLines = 1)
+                        }
+                    }
+                    if (!shortcutFeedback.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = shortcutFeedback.orEmpty(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = ElectricCyan
+                        )
+                    }
+                }
+            }
+
+            // 5. All Quick Action Buttons
             item {
                 SectionHeader(title = "Quick Actions")
             }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        QuickActionTile(
+                            title = "StudyTube",
+                            subtitle = "Study & Coding YouTube",
+                            icon = Icons.Filled.PlayCircle,
+                            accent = CyberMint,
+                            testTag = "qa_study_tube",
+                            onClick = { onNavigate(AppRoute.StudyTube) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        QuickActionTile(
+                            title = "AI 50-Q Mock Test",
+                            subtitle = "Class-wise exam generator",
+                            icon = Icons.Filled.Quiz,
+                            accent = VioletAI,
+                            testTag = "qa_ai_mock_test",
+                            onClick = { onNavigate(AppRoute.AiMockTest) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                         QuickActionTile(
                             title = "Start Studying",

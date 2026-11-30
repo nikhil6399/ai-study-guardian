@@ -55,6 +55,7 @@ jobs:
               -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:" || true
 
       - name: Configure and Validate Firebase google-services.json
         env:
@@ -89,18 +90,32 @@ jobs:
           target = "app/google-services.json"
           configured = False
 
-          # 1. Check existing app/google-services.json
-          if os.path.isfile(target):
+          # 1. Prioritize GitHub Actions secrets so user Firebase project overrides repo fallbacks
+          for secret_key in ["FIREBASE_GOOGLE_SERVICES_JSON", "FIREBASE_GOOGLE_SERVICES_JSON_BASE64"]:
+              raw_secret = os.environ.get(secret_key, "")
+              obj = parse_json_safely(raw_secret)
+              if obj:
+                  os.makedirs("app", exist_ok=True)
+                  with open(target, "w", encoding="utf-8") as f:
+                      json.dump(obj, f, indent=2)
+                  configured = True
+                  pid = obj.get("project_info", {}).get("project_id", "unknown")
+                  print(f"::notice title=Firebase::Configured app/google-services.json from secret {secret_key} (project={pid})")
+                  break
+
+          # 2. Check existing app/google-services.json
+          if not configured and os.path.isfile(target):
               try:
                   with open(target, "r", encoding="utf-8") as f:
                       d = json.load(f)
                       if isinstance(d, dict) and "project_info" in d:
                           configured = True
-                          print("::notice title=Firebase::Using existing app/google-services.json")
+                          pid = d.get("project_info", {}).get("project_id", "unknown")
+                          print(f"::notice title=Firebase::Using existing app/google-services.json (project={pid})")
               except Exception:
                   pass
 
-          # 2. Check alternate files in repo (e.g. app/google-services-4.json, etc.)
+          # 3. Check alternate files in repo (e.g. app/google-services-3.json, etc.)
           if not configured:
               candidates = sorted(glob.glob("app/google-services*.json") + glob.glob("google-services*.json"))
               for c in candidates:
@@ -112,23 +127,11 @@ jobs:
                           if isinstance(d, dict) and "project_info" in d:
                               shutil.copyfile(c, target)
                               configured = True
-                              print(f"::notice title=Firebase::Copied {c} to {target}")
+                              pid = d.get("project_info", {}).get("project_id", "unknown")
+                              print(f"::notice title=Firebase::Copied {c} to {target} (project={pid})")
                               break
                   except Exception:
                       pass
-
-          # 3. Check GitHub Actions secrets
-          if not configured:
-              for secret_key in ["FIREBASE_GOOGLE_SERVICES_JSON", "FIREBASE_GOOGLE_SERVICES_JSON_BASE64"]:
-                  raw_secret = os.environ.get(secret_key, "")
-                  obj = parse_json_safely(raw_secret)
-                  if obj:
-                      os.makedirs("app", exist_ok=True)
-                      with open(target, "w", encoding="utf-8") as f:
-                          json.dump(obj, f, indent=2)
-                      configured = True
-                      print(f"::notice title=Firebase::Configured app/google-services.json from secret {secret_key}")
-                      break
 
           if configured:
               print("Firebase configuration is ready.")

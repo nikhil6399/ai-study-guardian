@@ -300,8 +300,13 @@ class StudentAccountRepository(private val db: FirebaseFirestore?) {
                 if (FirebaseApp.getApps(appCtx).isEmpty()) {
                     null
                 } else {
+                    val app = FirebaseApp.getInstance()
                     val databaseId = appCtx.getString(R.string.firestore_database_id)
-                    FirebaseFirestore.getInstance(databaseId)
+                    if (app.options.projectId == "gen-lang-client-0649255927" && databaseId.isNotBlank()) {
+                        FirebaseFirestore.getInstance(databaseId)
+                    } else {
+                        FirebaseFirestore.getInstance()
+                    }
                 }
             }.getOrNull()
         }

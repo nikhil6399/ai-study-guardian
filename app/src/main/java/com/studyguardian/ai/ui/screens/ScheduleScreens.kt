@@ -577,6 +577,8 @@ fun AiScheduleGeneratorScreen(
         )
     }
     var breakCount by remember { mutableIntStateOf(2) }
+    var studyBlockMins by remember { mutableIntStateOf(60) }
+    var restBlockMins by remember { mutableIntStateOf(15) }
     var replaceExisting by remember { mutableStateOf(false) }
 
     Scaffold(
@@ -752,13 +754,29 @@ fun AiScheduleGeneratorScreen(
                                     }
                                 }
 
+                                 Spacer(modifier = Modifier.height(10.dp))
+                                Text("7. Study Block Duration: ${studyBlockMins} minutes", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(30, 45, 60, 90, 120).forEach { mins ->
+                                        FilterChip(
+                                            selected = studyBlockMins == mins,
+                                            onClick = { studyBlockMins = mins },
+                                            label = { Text("${mins}m") }
+                                        )
+                                    }
+                                }
+
                                 Spacer(modifier = Modifier.height(10.dp))
-                                Text("7. Breaks needed per day: $breakCount", style = MaterialTheme.typography.labelLarge)
-                                Slider(
-                                    value = breakCount.toFloat(),
-                                    onValueChange = { breakCount = it.roundToInt() },
-                                    valueRange = 0f..5f
-                                )
+                                Text("8. Rest & Meal Break Duration: ${restBlockMins} minutes", style = MaterialTheme.typography.labelLarge)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    listOf(10, 15, 20, 30, 45, 60).forEach { mins ->
+                                        FilterChip(
+                                            selected = restBlockMins == mins,
+                                            onClick = { restBlockMins = mins },
+                                            label = { Text("${mins}m") }
+                                        )
+                                    }
+                                }
 
                                 Spacer(modifier = Modifier.height(12.dp))
                                 Button(
@@ -771,7 +789,9 @@ fun AiScheduleGeneratorScreen(
                                             dailyHours = dailyHours,
                                             preferredTimeLabel = preferredTime.displayName,
                                             preferredStartHour = preferredTime.defaultStartHour,
-                                            breakCount = breakCount
+                                            breakCount = breakCount,
+                                            studyBlockMinutes = studyBlockMins,
+                                            restBlockMinutes = restBlockMins
                                         )
                                     },
                                     enabled = proposalState !is UiState.Loading,

@@ -1,6 +1,7 @@
 package com.studyguardian.ai.ui.screens
 
 import android.app.DatePickerDialog
+import com.studyguardian.ai.ads.findActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -499,8 +500,8 @@ fun ProfileScreen(
             item {
                 val aiSubtitle = when {
                     sessionState.aiKeyState.quotaPaused -> "Quota paused (${sessionState.aiKeyState.maskedKey}) • Tap to manage"
-                    sessionState.aiKeyState.hasKey -> "Connected (${sessionState.aiKeyState.maskedKey}) • ${sessionState.aiKeyState.activeModel.ifBlank { "Gemini" }}"
-                    else -> "Not configured • Tap to connect your own Gemini API key"
+                    sessionState.aiKeyState.hasKey -> "Personal Key (${sessionState.aiKeyState.maskedKey}) • ${sessionState.aiKeyState.activeModel.ifBlank { "Gemini" }}"
+                    else -> "Built-in Gemini AI active • Optional: add personal key"
                 }
                 ProfileNavRow(
                     title = "AI Settings • Gemini API Key",
@@ -574,6 +575,71 @@ fun ProfileScreen(
             item {
                 ProfileNavRow("Privacy & Security", "Local-first storage, AI metadata opt-in & delete all data", Icons.Filled.Lock, "nav_privacy") {
                     onNavigate(AppRoute.Privacy)
+                }
+            }
+            item {
+                GuardianCard(glowAccent = CyberMint) {
+                    var adStatusMessage by remember { mutableStateOf<String?>(null) }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Unity Ads Reward Center", style = MaterialTheme.typography.titleMedium, color = CyberMint)
+                            Text(
+                                "Watch a short ad (Real Money Mode • Game ID: 800445167) to earn bonus AI mock test credits.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Button(
+                        onClick = {
+                            val act = context.findActivity()
+                            if (act != null) {
+                                com.studyguardian.ai.ads.UnityAdsHelper.showRewardedAd(
+                                    activity = act,
+                                    onRewardEarned = {
+                                        adStatusMessage = "Reward earned! +50 AI Study Credits & Streak Bonus added."
+                                    },
+                                    onFallbackOrSkipped = {
+                                        adStatusMessage = "Ad skipped or unavailable right now."
+                                    }
+                                )
+                            } else {
+                                adStatusMessage = "Activity context unavailable."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = CyberMint, contentColor = NavyVoid)
+                    ) {
+                        Text("Watch Rewarded Ad & Earn Bonus", fontWeight = FontWeight.Bold)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val act = context.findActivity()
+                            if (act != null) {
+                                com.studyguardian.ai.ads.UnityAdsHelper.showInterstitialAd(
+                                    activity = act,
+                                    onFinished = {
+                                        adStatusMessage = "Interstitial check completed."
+                                    }
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Support Study Guardian (Interstitial Ad)")
+                    }
+                    if (!adStatusMessage.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(adStatusMessage.orEmpty(), style = MaterialTheme.typography.labelSmall, color = CyberMint)
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    com.studyguardian.ai.ads.UnityBannerAdSlot()
                 }
             }
             item {

@@ -2,13 +2,21 @@ package com.studyguardian.ai.ai
 
 import android.content.Context
 import android.util.Log
+import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.Schema
+import com.google.firebase.ai.type.generationConfig
 import com.studyguardian.ai.analytics.StudyAnalyticsSnapshot
 import com.studyguardian.ai.data.ExamCountdownEntity
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.data.SubjectEntity
 import com.studyguardian.ai.domain.AiTeacherMode
 import com.studyguardian.ai.domain.ContentCategory
+import com.studyguardian.ai.domain.GeneratedMockTest
 import com.studyguardian.ai.domain.GeneratedScheduleProposal
+import com.studyguardian.ai.domain.MockTestPattern
+import com.studyguardian.ai.domain.MockTestQuestion
 import com.studyguardian.ai.domain.ProposedScheduleSession
 import com.studyguardian.ai.security.SecureAiKeyStore
 import com.studyguardian.ai.utils.NetworkUtils
@@ -22,6 +30,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val TAG = "GeminiAiService"
+private const val DEFAULT_MODEL = "gemini-3.8-flash"
+private const val LITE_MODEL = "gemini-3.5-flash-lite"
 
 sealed interface AiStreamChunk {
     data class Delta(val accumulatedText: String) : AiStreamChunk
@@ -47,12 +57,134 @@ class GeminiAiService(
     private val context: Context,
     private val keyStore: SecureAiKeyStore
 ) {
+    private val appContext = context.applicationContext ?: context
+
+    private val teacherTextModel by lazy {
+        Firebase.ai.generativeModel(DEFAULT_MODEL)
+    }
+
+    private val timetableSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "summary" to Schema.string(description = "Brief summary of the weekly study timetable"),
+                "sessions" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "dayOfWeek" to Schema.integer(description = "1=Monday through 7=Sunday"),
+                            "startMinuteOfDay" to Schema.integer(description = "Start minute of day 0..1439"),
+                            "endMinuteOfDay" to Schema.integer(description = "End minute of day 0..1439"),
+                            "subjectName" to Schema.string(description = "Study subject or break label"),
+                            "isBreak" to Schema.boolean(description = "True if recharge break"),
+                            "notes" to Schema.string(description = "Study focus note")
+                        )
+                    ),
+                    description = "Non-overlapping study and break sessions across days 1..7"
+                )
+            )
+        )
+    }
+
+    private val timetableJsonModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = DEFAULT_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = timetableSchema
+            }
+        )
+    }
+
+    private val studyPlanSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "title" to Schema.string(description = "Short title of the study plan"),
+                "summary" to Schema.string(description = "Summary of focus targets based on recorded metrics"),
+                "tasks" to Schema.array(
+                    items = Schema.string(),
+                    description = "Actionable study tasks"
+                ),
+                "breakRecommendation" to Schema.string(description = "Recommended break cadence")
+            )
+        )
+    }
+
+    private val studyPlanJsonModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = DEFAULT_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = studyPlanSchema
+            }
+        )
+    }
+
+    private val classifierSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "category" to Schema.enumeration(
+                    values = ContentCategory.entries.map { it.name },
+                    description = "Best matching category for the screen title"
+                ),
+                "reason" to Schema.string(description = "Short classification explanation")
+            )
+        )
+    }
+
+    private val classifierJsonModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = LITE_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = classifierSchema
+            }
+        )
+    }
+
+    private val mockTestSchema by lazy {
+        Schema.obj(
+            properties = mapOf(
+                "title" to Schema.string(description = "Descriptive mock test title"),
+                "questions" to Schema.array(
+                    items = Schema.obj(
+                        properties = mapOf(
+                            "question" to Schema.string(description = "Complete question stem"),
+                            "options" to Schema.array(
+                                items = Schema.string(),
+                                description = "Exactly 4 distinct MCQ choices"
+                            ),
+                            "correctIndex" to Schema.integer(description = "Zero-based index 0..3 of correct option"),
+                            "explanation" to Schema.string(description = "Step-by-step concise solution"),
+                            "topic" to Schema.string(description = "Chapter or subtopic name")
+                        )
+                    ),
+                    description = "Unique MCQ questions matching the requested class and pattern"
+                )
+            )
+        )
+    }
+
+    private val mockTestJsonModel by lazy {
+        Firebase.ai.generativeModel(
+            modelName = DEFAULT_MODEL,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = mockTestSchema
+            }
+        )
+    }
 
     private fun activeProvider(): AiProvider =
         AiProviderRegistry.getProvider(SecureAiKeyStore.PROVIDER_GEMINI)
 
+    private fun isFirebaseAiReady(): Boolean = runCatching {
+        if (FirebaseApp.getApps(appContext).isEmpty()) {
+            FirebaseApp.initializeApp(appContext)
+        }
+        FirebaseApp.getApps(appContext).isNotEmpty()
+    }.getOrDefault(false)
+
     suspend fun testPersonalApiKey(rawKey: String): AiConnectionTestResult {
-        if (!NetworkUtils.isOnline(context)) {
+        if (!NetworkUtils.isOnline(appContext)) {
             return AiConnectionTestResult(
                 isSuccess = false,
                 errorType = AiProviderErrorType.NETWORK_ERROR,
@@ -70,21 +202,21 @@ class GeminiAiService(
         weakSubjects: List<String>
     ): Flow<AiStreamChunk> = flow {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
-        if (personalKey.isNullOrBlank()) {
-            val note = "Personal Gemini API key not configured. Add your key in Profile → AI Settings → Gemini API Key."
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+
+        if (activePersonalKey == null && !firebaseReady) {
+            val note = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
+                "Online AI is paused because your personal API quota was exhausted. Offline reference is active; update or remove your key in AI Settings."
+            } else {
+                "Gemini AI backend is not configured in this build. Add your personal Gemini API key in Profile → AI Settings."
+            }
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(subject, mode, question, note)
             emit(AiStreamChunk.Failed(note, fallback))
             return@flow
         }
 
-        if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
-            val note = "Online AI is paused because your personal API quota was exhausted. Offline reference is active; update or re-test your key in AI Settings."
-            val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(subject, mode, question, note)
-            emit(AiStreamChunk.Failed(note, fallback))
-            return@flow
-        }
-
-        if (!NetworkUtils.isOnline(context)) {
+        if (!NetworkUtils.isOnline(appContext)) {
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(
                 subject = subject,
                 mode = mode,
@@ -115,30 +247,43 @@ class GeminiAiService(
         val accumulated = StringBuilder()
         var failedMessage: String? = null
         try {
-            withTimeout(60_000L) {
-                activeProvider().streamText(
-                    apiKey = personalKey,
-                    prompt = studentContext,
-                    preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI)
-                ).collect { event ->
-                    when (event) {
-                        is AiProviderStreamEvent.Delta -> {
-                            accumulated.append(event.chunkText)
-                            emit(AiStreamChunk.Delta(accumulated.toString()))
-                        }
-                        is AiProviderStreamEvent.Completed -> {
-                            keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, event.modelUsed)
-                            keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, false)
-                        }
-                        is AiProviderStreamEvent.Failed -> {
-                            if (event.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
-                                keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, event.message)
+            if (activePersonalKey != null) {
+                withTimeout(60_000L) {
+                    activeProvider().streamText(
+                        apiKey = activePersonalKey,
+                        prompt = studentContext,
+                        preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI)
+                    ).collect { event ->
+                        when (event) {
+                            is AiProviderStreamEvent.Delta -> {
+                                accumulated.append(event.chunkText)
+                                emit(AiStreamChunk.Delta(accumulated.toString()))
                             }
-                            failedMessage = event.message
+                            is AiProviderStreamEvent.Completed -> {
+                                keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, event.modelUsed)
+                                keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, false)
+                            }
+                            is AiProviderStreamEvent.Failed -> {
+                                if (event.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
+                                    keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, event.message)
+                                }
+                                failedMessage = event.message
+                            }
+                        }
+                    }
+                }
+            } else {
+                withTimeout(60_000L) {
+                    teacherTextModel.generateContentStream(studentContext).collect { chunk ->
+                        val chunkText = chunk.text.orEmpty()
+                        if (chunkText.isNotEmpty()) {
+                            accumulated.append(chunkText)
+                            emit(AiStreamChunk.Delta(accumulated.toString()))
                         }
                     }
                 }
             }
+
             val errMsg = failedMessage
             if (errMsg != null) {
                 val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(subject, mode, question, errMsg)
@@ -161,10 +306,10 @@ class GeminiAiService(
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(
                 subject, mode, question, "Request timed out after 60s"
             )
-            emit(AiStreamChunk.Failed("Request timed out. Showing offline reference instead.", fallback))
+            emit(AiStreamChunk.Failed("Request timed out after 60 seconds. Showing offline reference instead.", fallback))
         } catch (e: Exception) {
-            Log.e(TAG, "Teacher stream failed: ${e.javaClass.simpleName}")
-            val errMsg = "Unable to reach Gemini AI right now."
+            Log.e(TAG, "Teacher stream failed", e)
+            val errMsg = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to reach Gemini AI right now."
             val fallback = LocalAiFallbackEngine.generateLocalTeacherResponse(
                 subject, mode, question, errMsg
             )
@@ -180,10 +325,20 @@ class GeminiAiService(
         dailyHours: Float,
         preferredTimeLabel: String,
         preferredStartHour: Int,
-        breakCount: Int
+        breakCount: Int,
+        studyBlockMinutes: Int = 60,
+        restBlockMinutes: Int = 15
     ): GeneratedScheduleProposal {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
-        if (personalKey.isNullOrBlank()) {
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+
+        if (activePersonalKey == null && !firebaseReady) {
+            val reason = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
+                "Online AI paused (personal key quota exceeded)"
+            } else {
+                "Gemini backend not configured (add personal API key in Profile → AI Settings)"
+            }
             return LocalAiFallbackEngine.generateLocalTimetable(
                 examTarget = examTarget,
                 subjects = selectedSubjects,
@@ -191,10 +346,12 @@ class GeminiAiService(
                 dailyHours = dailyHours,
                 preferredStartHour = preferredStartHour,
                 breakCount = breakCount,
-                reason = "Personal Gemini API key not set (configure in Profile → AI Settings)"
+                studyBlockMinutes = studyBlockMinutes,
+                restBlockMinutes = restBlockMinutes,
+                reason = reason
             )
         }
-        if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
+        if (!NetworkUtils.isOnline(appContext)) {
             return LocalAiFallbackEngine.generateLocalTimetable(
                 examTarget = examTarget,
                 subjects = selectedSubjects,
@@ -202,85 +359,88 @@ class GeminiAiService(
                 dailyHours = dailyHours,
                 preferredStartHour = preferredStartHour,
                 breakCount = breakCount,
-                reason = "Online AI paused (quota exceeded)"
-            )
-        }
-        if (!NetworkUtils.isOnline(context)) {
-            return LocalAiFallbackEngine.generateLocalTimetable(
-                examTarget = examTarget,
-                subjects = selectedSubjects,
-                weakSubjects = weakSubjects,
-                dailyHours = dailyHours,
-                preferredStartHour = preferredStartHour,
-                breakCount = breakCount,
+                studyBlockMinutes = studyBlockMinutes,
+                restBlockMinutes = restBlockMinutes,
                 reason = "Offline mode"
             )
         }
 
         val prompt = """
-            Generate a realistic, balanced 7-day study timetable (days 1=Monday through 7=Sunday) for an Indian exam student.
+            Generate a realistic, balanced, healthy 7-day study timetable (days 1=Monday through 7=Sunday) for an Indian exam student.
             Exam Target: $examTarget
             Target Exam Date: $examDateLabel
             Selected Subjects: ${selectedSubjects.joinToString(", ")}
             Weak Subjects (give extra sessions): ${weakSubjects.ifEmpty { listOf("None specified") }.joinToString(", ")}
             Daily Available Study Hours: $dailyHours hours
             Preferred Study Time: $preferredTimeLabel (around $preferredStartHour:00)
-            Preferred Breaks Per Day: $breakCount short breaks (10-20 mins each)
+            Preferred Study Block Duration: $studyBlockMinutes minutes per study slot
+            Preferred Rest & Break Duration: $restBlockMinutes minutes per break
+            Preferred Breaks Per Day: $breakCount breaks
 
             Constraints:
-            - Total non-break study duration per day should roughly match $dailyHours hours.
+            - Total non-break study duration per day should roughly match $dailyHours hours, structured in ~$studyBlockMinutes-minute study sessions.
+            - Include wholesome rest, nutritious food, and physical activity breaks (e.g., Healthy Breakfast & Hydration, Protein Lunch & Short Power Nap, Active Rest/Stretching, Evening Fruit Snack & Fresh Air Walk, Dinner & Family Relaxation) with isBreak=true lasting ~$restBlockMinutes minutes (or 30-60 mins for full meals).
             - Include Sunday revision/mock analysis.
             - Use startMinuteOfDay and endMinuteOfDay in 0..1439 without overlapping slots on the same day.
-            - Keep sessions between 45 and 120 minutes.
         """.trimIndent()
 
-        val schema = JSONObject().apply {
-            put("type", "OBJECT")
-            put("properties", JSONObject().apply {
-                put("summary", JSONObject().put("type", "STRING"))
-                put("sessions", JSONObject().apply {
-                    put("type", "ARRAY")
-                    put("items", JSONObject().apply {
-                        put("type", "OBJECT")
-                        put("properties", JSONObject().apply {
-                            put("dayOfWeek", JSONObject().put("type", "INTEGER"))
-                            put("startMinuteOfDay", JSONObject().put("type", "INTEGER"))
-                            put("endMinuteOfDay", JSONObject().put("type", "INTEGER"))
-                            put("subjectName", JSONObject().put("type", "STRING"))
-                            put("isBreak", JSONObject().put("type", "BOOLEAN"))
-                            put("notes", JSONObject().put("type", "STRING"))
+        return try {
+            val rawJson: String = if (activePersonalKey != null) {
+                val schema = JSONObject().apply {
+                    put("type", "OBJECT")
+                    put("properties", JSONObject().apply {
+                        put("summary", JSONObject().put("type", "STRING"))
+                        put("sessions", JSONObject().apply {
+                            put("type", "ARRAY")
+                            put("items", JSONObject().apply {
+                                put("type", "OBJECT")
+                                put("properties", JSONObject().apply {
+                                    put("dayOfWeek", JSONObject().put("type", "INTEGER"))
+                                    put("startMinuteOfDay", JSONObject().put("type", "INTEGER"))
+                                    put("endMinuteOfDay", JSONObject().put("type", "INTEGER"))
+                                    put("subjectName", JSONObject().put("type", "STRING"))
+                                    put("isBreak", JSONObject().put("type", "BOOLEAN"))
+                                    put("notes", JSONObject().put("type", "STRING"))
+                                })
+                            })
                         })
                     })
-                })
-            })
-        }
-
-        return try {
-            val res = withTimeout(60_000L) {
-                activeProvider().generateJson(
-                    apiKey = personalKey,
-                    prompt = prompt,
-                    preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
-                    responseSchemaJson = schema
-                )
-            }
-            if (!res.isSuccess || res.jsonText.isNullOrBlank()) {
-                if (res.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
-                    keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, res.errorMessage)
                 }
-                return LocalAiFallbackEngine.generateLocalTimetable(
-                    examTarget = examTarget,
-                    subjects = selectedSubjects,
-                    weakSubjects = weakSubjects,
-                    dailyHours = dailyHours,
-                    preferredStartHour = preferredStartHour,
-                    breakCount = breakCount,
-                    reason = res.errorMessage ?: "Gemini AI unavailable"
-                )
+                val res = withTimeout(60_000L) {
+                    activeProvider().generateJson(
+                        apiKey = activePersonalKey,
+                        prompt = prompt,
+                        preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
+                        responseSchemaJson = schema
+                    )
+                }
+                if (!res.isSuccess || res.jsonText.isNullOrBlank()) {
+                    if (res.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
+                        keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, res.errorMessage)
+                    }
+                    return LocalAiFallbackEngine.generateLocalTimetable(
+                        examTarget = examTarget,
+                        subjects = selectedSubjects,
+                        weakSubjects = weakSubjects,
+                        dailyHours = dailyHours,
+                        preferredStartHour = preferredStartHour,
+                        breakCount = breakCount,
+                        studyBlockMinutes = studyBlockMinutes,
+                        restBlockMinutes = restBlockMinutes,
+                        reason = res.errorMessage ?: "Gemini AI unavailable"
+                    )
+                }
+                res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
+                res.jsonText
+            } else {
+                val response = withTimeout(60_000L) {
+                    timetableJsonModel.generateContent(prompt)
+                }
+                response.text?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Firebase AI returned an empty timetable response.")
             }
-            res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
 
-            val obj = JSONObject(res.jsonText)
+            val obj = JSONObject(rawJson)
             val summary = obj.optString("summary", "Personalized $examTarget Study Schedule")
             val array = obj.getJSONArray("sessions")
             val parsed = (0 until array.length()).mapNotNull { i ->
@@ -302,8 +462,8 @@ class GeminiAiService(
             )
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Schedule generation failed: ${e.javaClass.simpleName}")
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Schedule generation timed out", e)
             LocalAiFallbackEngine.generateLocalTimetable(
                 examTarget = examTarget,
                 subjects = selectedSubjects,
@@ -311,7 +471,22 @@ class GeminiAiService(
                 dailyHours = dailyHours,
                 preferredStartHour = preferredStartHour,
                 breakCount = breakCount,
-                reason = "Unable to generate online timetable right now"
+                studyBlockMinutes = studyBlockMinutes,
+                restBlockMinutes = restBlockMinutes,
+                reason = "Request timed out after 60 seconds"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Schedule generation failed", e)
+            LocalAiFallbackEngine.generateLocalTimetable(
+                examTarget = examTarget,
+                subjects = selectedSubjects,
+                weakSubjects = weakSubjects,
+                dailyHours = dailyHours,
+                preferredStartHour = preferredStartHour,
+                breakCount = breakCount,
+                studyBlockMinutes = studyBlockMinutes,
+                restBlockMinutes = restBlockMinutes,
+                reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to generate online timetable right now"
             )
         }
     }
@@ -324,11 +499,14 @@ class GeminiAiService(
         planType: String
     ): AiStudyPlanResult {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
-        if (personalKey.isNullOrBlank() || keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) || !NetworkUtils.isOnline(context)) {
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+
+        if ((activePersonalKey == null && !firebaseReady) || !NetworkUtils.isOnline(appContext)) {
             val reason = when {
-                personalKey.isNullOrBlank() -> "Personal Gemini API key not set (configure in Profile → AI Settings)"
+                !NetworkUtils.isOnline(appContext) -> "Device offline"
                 keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) -> "Online AI paused (quota exceeded)"
-                else -> "Device offline"
+                else -> "Gemini backend not configured (add personal API key in Profile → AI Settings)"
             }
             val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
                 profile, subjects, exams, snapshot, planType, reason
@@ -362,48 +540,56 @@ class GeminiAiService(
             Distractions Blocked This Week: ${snapshot.blockedWeekCount}
         """.trimIndent()
 
-        val schema = JSONObject().apply {
-            put("type", "OBJECT")
-            put("properties", JSONObject().apply {
-                put("title", JSONObject().put("type", "STRING"))
-                put("summary", JSONObject().put("type", "STRING"))
-                put("tasks", JSONObject().apply {
-                    put("type", "ARRAY")
-                    put("items", JSONObject().put("type", "STRING"))
-                })
-                put("breakRecommendation", JSONObject().put("type", "STRING"))
-            })
-        }
-
         return try {
-            val res = withTimeout(60_000L) {
-                activeProvider().generateJson(
-                    apiKey = personalKey,
-                    prompt = prompt,
-                    preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
-                    responseSchemaJson = schema
-                )
-            }
-            if (!res.isSuccess || res.jsonText.isNullOrBlank()) {
-                if (res.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
-                    keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, res.errorMessage)
+            val rawJson: String = if (activePersonalKey != null) {
+                val schema = JSONObject().apply {
+                    put("type", "OBJECT")
+                    put("properties", JSONObject().apply {
+                        put("title", JSONObject().put("type", "STRING"))
+                        put("summary", JSONObject().put("type", "STRING"))
+                        put("tasks", JSONObject().apply {
+                            put("type", "ARRAY")
+                            put("items", JSONObject().put("type", "STRING"))
+                        })
+                        put("breakRecommendation", JSONObject().put("type", "STRING"))
+                    })
                 }
-                val err = res.errorMessage ?: "Gemini AI unavailable"
-                val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
-                    profile, subjects, exams, snapshot, planType, err
-                )
-                return AiStudyPlanResult(
-                    title = "$planType Study Plan (Local Fallback)",
-                    summary = summary,
-                    tasks = tasksStr.lines().map { it.removePrefix("• ").trim() }.filter { it.isNotBlank() },
-                    breakRecommendation = "10m break after each 50m study block",
-                    isFromFallback = true,
-                    fallbackNote = err
-                )
+                val res = withTimeout(60_000L) {
+                    activeProvider().generateJson(
+                        apiKey = activePersonalKey,
+                        prompt = prompt,
+                        preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
+                        responseSchemaJson = schema
+                    )
+                }
+                if (!res.isSuccess || res.jsonText.isNullOrBlank()) {
+                    if (res.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
+                        keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, res.errorMessage)
+                    }
+                    val err = res.errorMessage ?: "Gemini AI unavailable"
+                    val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
+                        profile, subjects, exams, snapshot, planType, err
+                    )
+                    return AiStudyPlanResult(
+                        title = "$planType Study Plan (Local Fallback)",
+                        summary = summary,
+                        tasks = tasksStr.lines().map { it.removePrefix("• ").trim() }.filter { it.isNotBlank() },
+                        breakRecommendation = "10m break after each 50m study block",
+                        isFromFallback = true,
+                        fallbackNote = err
+                    )
+                }
+                res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
+                res.jsonText
+            } else {
+                val response = withTimeout(60_000L) {
+                    studyPlanJsonModel.generateContent(prompt)
+                }
+                response.text?.takeIf { it.isNotBlank() }
+                    ?: throw IllegalStateException("Firebase AI returned an empty study plan response.")
             }
-            res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
 
-            val obj = JSONObject(res.jsonText)
+            val obj = JSONObject(rawJson)
             val tasksArr = obj.getJSONArray("tasks")
             val tasks = (0 until tasksArr.length()).map { tasksArr.getString(it) }
             AiStudyPlanResult(
@@ -415,9 +601,23 @@ class GeminiAiService(
             )
         } catch (e: CancellationException) {
             throw e
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Study planner timed out", e)
+            val err = "Study plan generation timed out after 60 seconds."
+            val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
+                profile, subjects, exams, snapshot, planType, err
+            )
+            AiStudyPlanResult(
+                title = "$planType Study Plan (Local Fallback)",
+                summary = summary,
+                tasks = tasksStr.lines().map { it.removePrefix("• ").trim() }.filter { it.isNotBlank() },
+                breakRecommendation = "10m break after each 50m study block",
+                isFromFallback = true,
+                fallbackNote = err
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Study planner failed: ${e.javaClass.simpleName}")
-            val err = "Unable to generate online study plan right now."
+            Log.e(TAG, "Study planner failed", e)
+            val err = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to generate online study plan right now."
             val (summary, tasksStr) = LocalAiFallbackEngine.generateLocalStudyPlanText(
                 profile, subjects, exams, snapshot, planType, err
             )
@@ -438,19 +638,20 @@ class GeminiAiService(
         snapshot: StudyAnalyticsSnapshot
     ): Flow<AiStreamChunk> = flow {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
-        if (personalKey.isNullOrBlank()) {
-            val note = "Personal Gemini API key not set. Add your key in Profile → AI Settings."
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+
+        if (activePersonalKey == null && !firebaseReady) {
+            val note = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
+                "Online AI paused due to quota limit. Showing local analytics report."
+            } else {
+                "Gemini backend not configured. Add your personal API key in Profile → AI Settings."
+            }
             val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, note)
             emit(AiStreamChunk.Failed(note, fallback))
             return@flow
         }
-        if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
-            val note = "Online AI paused due to quota limit. Showing local analytics report."
-            val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, note)
-            emit(AiStreamChunk.Failed(note, fallback))
-            return@flow
-        }
-        if (!NetworkUtils.isOnline(context)) {
+        if (!NetworkUtils.isOnline(appContext)) {
             val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, "Offline mode")
             emit(AiStreamChunk.Failed("Device offline. Showing local analytics report.", fallback))
             return@flow
@@ -474,30 +675,43 @@ class GeminiAiService(
         val acc = StringBuilder()
         var failedMessage: String? = null
         try {
-            withTimeout(60_000L) {
-                activeProvider().streamText(
-                    apiKey = personalKey,
-                    prompt = prompt,
-                    preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI)
-                ).collect { event ->
-                    when (event) {
-                        is AiProviderStreamEvent.Delta -> {
-                            acc.append(event.chunkText)
-                            emit(AiStreamChunk.Delta(acc.toString()))
-                        }
-                        is AiProviderStreamEvent.Completed -> {
-                            keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, event.modelUsed)
-                            keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, false)
-                        }
-                        is AiProviderStreamEvent.Failed -> {
-                            if (event.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
-                                keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, event.message)
+            if (activePersonalKey != null) {
+                withTimeout(60_000L) {
+                    activeProvider().streamText(
+                        apiKey = activePersonalKey,
+                        prompt = prompt,
+                        preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI)
+                    ).collect { event ->
+                        when (event) {
+                            is AiProviderStreamEvent.Delta -> {
+                                acc.append(event.chunkText)
+                                emit(AiStreamChunk.Delta(acc.toString()))
                             }
-                            failedMessage = event.message
+                            is AiProviderStreamEvent.Completed -> {
+                                keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, event.modelUsed)
+                                keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, false)
+                            }
+                            is AiProviderStreamEvent.Failed -> {
+                                if (event.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
+                                    keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, event.message)
+                                }
+                                failedMessage = event.message
+                            }
+                        }
+                    }
+                }
+            } else {
+                withTimeout(60_000L) {
+                    teacherTextModel.generateContentStream(prompt).collect { chunk ->
+                        val chunkText = chunk.text.orEmpty()
+                        if (chunkText.isNotEmpty()) {
+                            acc.append(chunkText)
+                            emit(AiStreamChunk.Delta(acc.toString()))
                         }
                     }
                 }
             }
+
             val errMsg = failedMessage
             if (errMsg != null) {
                 val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, errMsg)
@@ -513,9 +727,14 @@ class GeminiAiService(
             }
         } catch (e: CancellationException) {
             throw e
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Weekly report timed out", e)
+            val err = "Weekly report timed out after 60 seconds."
+            val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, err)
+            emit(AiStreamChunk.Failed(err, fallback))
         } catch (e: Exception) {
-            Log.e(TAG, "Weekly report failed: ${e.javaClass.simpleName}")
-            val err = "Unable to generate online report right now."
+            Log.e(TAG, "Weekly report failed", e)
+            val err = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "Unable to generate online report right now."
             val fallback = LocalAiFallbackEngine.generateLocalWeeklyReport(snapshot, subjects, err)
             emit(AiStreamChunk.Failed(err, fallback))
         }
@@ -525,46 +744,268 @@ class GeminiAiService(
         appLabel: String,
         sanitizedTitleSnippet: String
     ): AiContentClassificationResult? {
-        val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI) ?: return null
-        if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) return null
-        if (!NetworkUtils.isOnline(context)) return null
+        val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+        if (activePersonalKey == null && !firebaseReady) return null
+        if (!NetworkUtils.isOnline(appContext)) return null
         val safeSnippet = sanitizedTitleSnippet.take(120)
         if (safeSnippet.isBlank()) return null
 
         val prompt = "Classify this study-time screen context into one category (${ContentCategory.entries.joinToString { it.name }}): App='$appLabel', Title='$safeSnippet'."
-        val schema = JSONObject().apply {
-            put("type", "OBJECT")
-            put("properties", JSONObject().apply {
-                put("category", JSONObject().apply {
-                    put("type", "STRING")
-                    put("enum", JSONArray(ContentCategory.entries.map { it.name }))
-                })
-                put("reason", JSONObject().put("type", "STRING"))
-            })
-        }
 
         return try {
-            val res = withTimeout(15_000L) {
-                activeProvider().generateJson(
-                    apiKey = personalKey,
-                    prompt = prompt,
-                    preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
-                    responseSchemaJson = schema
-                )
+            val raw = if (activePersonalKey != null) {
+                val schema = JSONObject().apply {
+                    put("type", "OBJECT")
+                    put("properties", JSONObject().apply {
+                        put("category", JSONObject().apply {
+                            put("type", "STRING")
+                            put("enum", JSONArray(ContentCategory.entries.map { it.name }))
+                        })
+                        put("reason", JSONObject().put("type", "STRING"))
+                    })
+                }
+                val res = withTimeout(15_000L) {
+                    activeProvider().generateJson(
+                        apiKey = activePersonalKey,
+                        prompt = prompt,
+                        preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
+                        responseSchemaJson = schema
+                    )
+                }
+                res.jsonText ?: return null
+            } else {
+                val res = withTimeout(15_000L) {
+                    classifierJsonModel.generateContent(prompt)
+                }
+                res.text?.takeIf { it.isNotBlank() } ?: return null
             }
-            val raw = res.jsonText ?: return null
+
             val json = JSONObject(raw)
             val cat = runCatching { ContentCategory.valueOf(json.optString("category", "UNKNOWN")) }
                 .getOrDefault(ContentCategory.UNKNOWN)
             AiContentClassificationResult(
                 category = cat,
-                reason = json.optString("reason", "Classified via personal Gemini API key")
+                reason = json.optString("reason", if (activePersonalKey != null) "Classified via personal Gemini API key" else "Classified via Gemini 3.5 Flash-Lite")
             )
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            Log.w(TAG, "Optional AI classification skipped: ${e.javaClass.simpleName}")
+            Log.w(TAG, "Optional AI classification skipped: ${e.javaClass.simpleName}", e)
             null
+        }
+    }
+
+    suspend fun generateClassMockTest(
+        classLabel: String,
+        subject: String,
+        pattern: MockTestPattern,
+        topicFocus: String,
+        questionCount: Int,
+        onProgress: (String) -> Unit = {}
+    ): GeneratedMockTest {
+        val targetCount = questionCount.coerceIn(5, 50)
+        val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
+        val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
+        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
+
+        if (activePersonalKey == null && !firebaseReady) {
+            val reason = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
+                "Online AI paused (personal key quota exceeded)"
+            } else {
+                "Gemini backend not configured"
+            }
+            return LocalAiFallbackEngine.generateLocalMockTest(
+                classLabel = classLabel,
+                subject = subject,
+                pattern = pattern,
+                topicFocus = topicFocus,
+                questionCount = targetCount,
+                reason = reason
+            )
+        }
+        if (!NetworkUtils.isOnline(appContext)) {
+            return LocalAiFallbackEngine.generateLocalMockTest(
+                classLabel = classLabel,
+                subject = subject,
+                pattern = pattern,
+                topicFocus = topicFocus,
+                questionCount = targetCount,
+                reason = "Device offline"
+            )
+        }
+
+        val batchSizes = if (targetCount <= 25) {
+            listOf(targetCount)
+        } else {
+            val firstBatch = (targetCount + 1) / 2
+            val secondBatch = targetCount - firstBatch
+            listOf(firstBatch, secondBatch)
+        }
+
+        val collected = mutableListOf<MockTestQuestion>()
+        var generatedTitle = "$classLabel • $subject Mock Test (${pattern.label})"
+
+        try {
+            for ((batchIdx, batchCount) in batchSizes.withIndex()) {
+                onProgress("Generating batch ${batchIdx + 1} of ${batchSizes.size} ($batchCount questions)...")
+                val existingStems = collected.map { it.question.take(90) }
+                val avoidSection = if (existingStems.isEmpty()) {
+                    ""
+                } else {
+                    "\nDO NOT repeat or rephrase any of these already generated questions:\n- " +
+                        existingStems.joinToString("\n- ")
+                }
+                val focusLine = topicFocus.trim().takeIf { it.isNotBlank() }
+                    ?: "Full $classLabel syllabus mix across core chapters"
+
+                val prompt = """
+                    Generate $batchCount unique, exam-accurate multiple-choice questions (MCQs).
+                    Student Class / Level: $classLabel
+                    Subject: $subject
+                    Exam Pattern: ${pattern.label}
+                    Chapter / Topic Focus: $focusLine
+                    Batch: ${batchIdx + 1} of ${batchSizes.size} (ensure distinct topics & progressive difficulty: easy, moderate, conceptual/numerical).
+                    $avoidSection
+
+                    Strict requirements:
+                    - Every question MUST have exactly 4 distinct options (A, B, C, D strings without letter prefixes).
+                    - correctIndex MUST be an integer from 0 to 3 matching the right option.
+                    - explanation MUST concisely verify why the correct option works.
+                    - Questions must be 100% appropriate for $classLabel $subject.
+                """.trimIndent()
+
+                val rawJson: String = if (activePersonalKey != null) {
+                    val schema = JSONObject().apply {
+                        put("type", "OBJECT")
+                        put("properties", JSONObject().apply {
+                            put("title", JSONObject().put("type", "STRING"))
+                            put("questions", JSONObject().apply {
+                                put("type", "ARRAY")
+                                put("items", JSONObject().apply {
+                                    put("type", "OBJECT")
+                                    put("properties", JSONObject().apply {
+                                        put("question", JSONObject().put("type", "STRING"))
+                                        put("options", JSONObject().apply {
+                                            put("type", "ARRAY")
+                                            put("items", JSONObject().put("type", "STRING"))
+                                        })
+                                        put("correctIndex", JSONObject().put("type", "INTEGER"))
+                                        put("explanation", JSONObject().put("type", "STRING"))
+                                        put("topic", JSONObject().put("type", "STRING"))
+                                    })
+                                })
+                            })
+                        })
+                    }
+                    val res = withTimeout(60_000L) {
+                        activeProvider().generateJson(
+                            apiKey = activePersonalKey,
+                            prompt = prompt,
+                            preferredModel = keyStore.getDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI),
+                            responseSchemaJson = schema
+                        )
+                    }
+                    if (!res.isSuccess || res.jsonText.isNullOrBlank()) {
+                        if (res.errorType == AiProviderErrorType.QUOTA_EXHAUSTED) {
+                            keyStore.setQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI, true, res.errorMessage)
+                        }
+                        throw IllegalStateException(res.errorMessage ?: "Gemini AI unavailable")
+                    }
+                    res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
+                    res.jsonText
+                } else {
+                    val response = withTimeout(60_000L) {
+                        mockTestJsonModel.generateContent(prompt)
+                    }
+                    response.text?.takeIf { it.isNotBlank() }
+                        ?: throw IllegalStateException("Firebase AI returned an empty mock test batch.")
+                }
+
+                val obj = JSONObject(rawJson)
+                if (batchIdx == 0) {
+                    obj.optString("title").takeIf { it.isNotBlank() }?.let { generatedTitle = it }
+                }
+                val qArr = obj.optJSONArray("questions") ?: JSONArray()
+                for (i in 0 until qArr.length()) {
+                    val item = qArr.optJSONObject(i) ?: continue
+                    val qText = item.optString("question").trim()
+                    if (qText.isBlank()) continue
+                    val optsArr = item.optJSONArray("options") ?: continue
+                    val opts = (0 until optsArr.length()).mapNotNull { idx ->
+                        optsArr.optString(idx).trim().takeIf { it.isNotBlank() }
+                    }
+                    if (opts.size < 4) continue
+                    val finalOpts = opts.take(4)
+                    val correctIdx = item.optInt("correctIndex", 0).coerceIn(0, finalOpts.lastIndex)
+                    val explanation = item.optString("explanation").trim()
+                        .ifBlank { "Correct answer: ${finalOpts[correctIdx]}" }
+                    val topic = item.optString("topic").trim().ifBlank { subject }
+                    if (collected.none { it.question.equals(qText, ignoreCase = true) }) {
+                        collected.add(
+                            MockTestQuestion(
+                                number = collected.size + 1,
+                                question = qText,
+                                options = finalOpts,
+                                correctIndex = correctIdx,
+                                explanation = explanation,
+                                topic = topic
+                            )
+                        )
+                    }
+                }
+            }
+
+            if (collected.isEmpty()) {
+                throw IllegalStateException("Gemini returned 0 valid MCQ items.")
+            }
+
+            // If AI returned slightly fewer than targetCount, top up cleanly only if short, keeping AI questions first
+            val finalQuestions = if (collected.size >= targetCount) {
+                collected.take(targetCount).mapIndexed { idx, q -> q.copy(number = idx + 1) }
+            } else {
+                val supplement = LocalAiFallbackEngine.generateLocalMockTest(
+                    classLabel = classLabel,
+                    subject = subject,
+                    pattern = pattern,
+                    topicFocus = topicFocus,
+                    questionCount = targetCount - collected.size,
+                    reason = "Supplemented remainder"
+                ).questions
+                (collected + supplement).take(targetCount).mapIndexed { idx, q -> q.copy(number = idx + 1) }
+            }
+
+            return GeneratedMockTest(
+                title = generatedTitle,
+                classLabel = classLabel,
+                subject = subject,
+                pattern = pattern,
+                questions = finalQuestions,
+                isFromFallback = false
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "Mock test generation timed out", e)
+            return LocalAiFallbackEngine.generateLocalMockTest(
+                classLabel = classLabel,
+                subject = subject,
+                pattern = pattern,
+                topicFocus = topicFocus,
+                questionCount = targetCount,
+                reason = "Request timed out after 60s — loaded offline practice set"
+            )
+        } catch (e: Exception) {
+            Log.e(TAG, "Mock test generation failed", e)
+            return LocalAiFallbackEngine.generateLocalMockTest(
+                classLabel = classLabel,
+                subject = subject,
+                pattern = pattern,
+                topicFocus = topicFocus,
+                questionCount = targetCount,
+                reason = e.localizedMessage?.takeIf { it.isNotBlank() } ?: "AI unavailable right now"
+            )
         }
     }
 }

@@ -72,7 +72,7 @@ class FocusViewModel(
     fun selectPreset(mode: TimerPresetMode, customMins: Int = 45) {
         viewModelScope.launch {
             tickerJob?.cancel()
-            val mins = if (mode == TimerPresetMode.CUSTOM) customMins.coerceIn(5, 180) else mode.defaultMinutes
+            val mins = if (mode == TimerPresetMode.CUSTOM) customMins.coerceIn(5, 720) else mode.defaultMinutes
             val secs = mins * 60
             val currentSubject = uiState.value.timer.selectedSubject
             val next = FocusTimerUiState(

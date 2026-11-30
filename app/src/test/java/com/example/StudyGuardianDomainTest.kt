@@ -13,9 +13,11 @@ import com.studyguardian.ai.data.StudyLogEntity
 import com.studyguardian.ai.data.SubjectEntity
 import com.studyguardian.ai.domain.BreakPermissionMode
 import com.studyguardian.ai.domain.ContentCategory
+import com.studyguardian.ai.domain.MockTestPattern
 import com.studyguardian.ai.domain.ScheduleMode
 import com.studyguardian.ai.domain.UnknownContentRule
 import com.studyguardian.ai.scheduler.ScheduleEngine
+import com.studyguardian.ai.studytube.StudyTubeFilter
 import com.studyguardian.ai.utils.TimeUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -114,6 +116,19 @@ class StudyGuardianDomainTest {
         assertTrue(shortsDecision.shouldBlock)
         assertTrue(shortsDecision.isShortFormVideo)
         assertEquals(ContentCategory.SHORT_FORM_VIDEOS, shortsDecision.category)
+
+        val shortNotesLecture = ContentClassifier.classifyLocal(
+            packageName = "com.google.android.youtube",
+            appLabel = "YouTube",
+            accessibleTexts = listOf("Physics Electrostatics Short Notes Revision"),
+            viewIds = listOf("com.google.android.youtube:id/watch_player"),
+            rules = emptyList(),
+            settings = settings,
+            isDuringBreak = false
+        )
+        assertFalse(shortNotesLecture.shouldBlock)
+        assertFalse(shortNotesLecture.isShortFormVideo)
+        assertEquals(ContentCategory.EDUCATIONAL, shortNotesLecture.category)
     }
 
     @Test
@@ -180,5 +195,70 @@ class StudyGuardianDomainTest {
         assertTrue(proposal.isFromFallback)
         assertTrue(proposal.sessions.isNotEmpty())
         assertTrue(proposal.sessions.any { it.subjectName == "Physics" })
+    }
+
+    @Test
+    fun `study tube filter blocks shorts and distracting queries while allowing study coding and tech`() {
+        assertTrue(StudyTubeFilter.isShortsUrl("https://m.youtube.com/shorts/abc123"))
+        assertFalse(StudyTubeFilter.isAllowedNavigationUrl("https://m.youtube.com/shorts/abc123"))
+        assertFalse(StudyTubeFilter.isAllowedNavigationUrl("https://m.youtube.com/gaming"))
+        assertTrue(StudyTubeFilter.isDistractingText("BGMI funny prank comedy"))
+
+        assertFalse(StudyTubeFilter.isDistractingText("Kotlin Jetpack Compose Tutorial"))
+        assertFalse(StudyTubeFilter.isDistractingText("Class 12 Physics Electrostatics Lecture"))
+        assertTrue(StudyTubeFilter.isAllowedNavigationUrl("https://m.youtube.com/watch?v=xyz123"))
+        assertTrue(StudyTubeFilter.isAllowedNavigationUrl("https://m.youtube.com/results?search_query=DSA+Java+Course"))
+        assertFalse(StudyTubeFilter.isAllowedNavigationUrl("https://evil.example.com/phishing"))
+    }
+
+    @Test
+    fun `offline mock test generator creates 50 unique numbered class wise questions`() {
+        val mockTest = LocalAiFallbackEngine.generateLocalMockTest(
+            classLabel = "Class 12",
+            subject = "Physics",
+            pattern = MockTestPattern.JEE_MAIN,
+            topicFocus = "Full Syllabus",
+            questionCount = 50,
+            reason = "Offline test"
+        )
+        assertEquals(50, mockTest.questions.size)
+        assertEquals(1, mockTest.questions.first().number)
+        assertEquals(50, mockTest.questions.last().number)
+        assertTrue(mockTest.questions.all { it.options.size == 4 && it.correctIndex in 0..3 })
+        assertTrue(mockTest.questions.first().question.contains("Class 12"))
+    }
+
+    @Test
+    fun `focus timer formats up to 12 hours and study tube blocks external app prompts while allowing optional login`() {
+        assertEquals("25:00", TimeUtils.formatSecondsTimer(25 * 60))
+        assertEquals("01:00:00", TimeUtils.formatSecondsTimer(60 * 60))
+        assertEquals("12:00:00", TimeUtils.formatSecondsTimer(12 * 60 * 60))
+
+        assertFalse(StudyTubeFilter.isAccountOrExternalPromptUrl("https://accounts.google.com/ServiceLogin"))
+        assertTrue(StudyTubeFilter.isAllowedNavigationUrl("https://accounts.google.com/ServiceLogin"))
+        assertTrue(StudyTubeFilter.isAccountOrExternalPromptUrl("intent://www.youtube.com/watch?v=123"))
+        assertTrue(StudyTubeFilter.isAccountOrExternalPromptUrl("https://play.google.com/store/apps/details?id=com.google.android.youtube"))
+        assertFalse(StudyTubeFilter.isDistractingText("Class 6 Science NCERT Full Chapter"))
+        assertFalse(StudyTubeFilter.isDistractingText("UPSC Polity Laxmikanth Full Lecture"))
+    }
+
+    @Test
+    fun `custom study and rest duration timetable includes meals, walks, and exact block lengths`() {
+        val proposal = LocalAiFallbackEngine.generateLocalTimetable(
+            examTarget = "JEE Main",
+            subjects = listOf("Physics", "Mathematics"),
+            weakSubjects = listOf("Physics"),
+            dailyHours = 6f,
+            preferredStartHour = 7,
+            breakCount = 3,
+            studyBlockMinutes = 90,
+            restBlockMinutes = 20,
+            reason = "Custom block test"
+        )
+        val firstStudy = proposal.sessions.first { !it.isBreak }
+        assertEquals(90, firstStudy.endMinuteOfDay - firstStudy.startMinuteOfDay)
+        assertTrue(proposal.sessions.any { it.isBreak && it.subjectName.contains("Breakfast", ignoreCase = true) })
+        assertTrue(proposal.sessions.any { it.isBreak && it.subjectName.contains("Dinner", ignoreCase = true) })
+        assertTrue(proposal.sessions.any { it.isBreak && it.subjectName.contains("Walk", ignoreCase = true) })
     }
 }

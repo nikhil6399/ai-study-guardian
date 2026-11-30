@@ -86,7 +86,7 @@ fun AiTeacherScreen(viewModel: AiTeacherViewModel) {
                         style = MaterialTheme.typography.titleLarge
                     )
                     Text(
-                        text = "Personal Gemini API Key • Verified facts separated from uncertain steps",
+                        text = "Gemini 3.8 Flash • Verified facts separated from uncertain steps",
                         style = MaterialTheme.typography.bodySmall,
                         color = ElectricCyan
                     )

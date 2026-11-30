@@ -1,8 +1,12 @@
 package com.studyguardian.ai.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +22,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -25,20 +30,29 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.Block
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MarkEmailRead
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,8 +69,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.studyguardian.ai.viewmodel.SignInDiagnostics
 import com.example.R
 import com.example.ui.theme.AlertCoral
 import com.example.ui.theme.AmberPulse
@@ -208,16 +226,28 @@ fun AuthScreen(
     isBusy: Boolean,
     errorMessage: String?,
     feedbackMessage: String?,
+    diagnostics: SignInDiagnostics = SignInDiagnostics(),
     onGoogleSignIn: () -> Unit,
     onTrySilentSignIn: () -> Unit,
     onContinueAsGuest: () -> Unit = {},
-    onSignInLocally: (String) -> Unit = {}
+    onSignInLocally: (String) -> Unit = {},
+    onEmailSignIn: (String, String) -> Unit = { _, _ -> },
+    onEmailSignUp: (String, String, String) -> Unit = { _, _, _ -> },
+    onPasswordReset: (String) -> Unit = {}
 ) {
     LaunchedEffect(Unit) {
         onTrySilentSignIn()
     }
 
+    val context = LocalContext.current
     var localName by remember { mutableStateOf("") }
+    var gmailInput by remember { mutableStateOf("") }
+    var passwordInput by remember { mutableStateOf("") }
+    var accountNameInput by remember { mutableStateOf("") }
+    var isCreateAccountMode by remember { mutableStateOf(false) }
+    var showPassword by remember { mutableStateOf(false) }
+    var showDiagnostics by remember { mutableStateOf(false) }
+    var copiedShaHint by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -362,6 +392,166 @@ fun AuthScreen(
                 }
             }
 
+            // Gmail / Email + Password Sign-In / Sign-Up Card (works even if One-Tap SHA-1 isn't matched)
+            GuardianCard(glowAccent = VioletAI) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isCreateAccountMode) "Create Gmail Account" else "Gmail / Email Sign-In",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = VioletAI
+                    )
+                    TextButton(
+                        onClick = { isCreateAccountMode = !isCreateAccountMode },
+                        modifier = Modifier.testTag("toggle_email_auth_mode")
+                    ) {
+                        Text(
+                            text = if (isCreateAccountMode) "Existing User? Sign In" else "New User? Sign Up",
+                            color = ElectricCyan
+                        )
+                    }
+                }
+                Text(
+                    text = "Sign in directly with your Gmail & password (does not fail on SHA-1 keystore mismatch).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                if (isCreateAccountMode) {
+                    OutlinedTextField(
+                        value = accountNameInput,
+                        onValueChange = { accountNameInput = it },
+                        label = { Text("Student Name") },
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("gmail_name_input")
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
+
+                OutlinedTextField(
+                    value = gmailInput,
+                    onValueChange = { gmailInput = it },
+                    label = { Text("Gmail / Email Address") },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                    leadingIcon = { Icon(Icons.Filled.Email, contentDescription = null) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("gmail_email_input")
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = passwordInput,
+                    onValueChange = { passwordInput = it },
+                    label = { Text("Password (min 6 chars)") },
+                    singleLine = true,
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { showPassword = !showPassword }) {
+                            Icon(
+                                imageVector = if (showPassword) Icons.Filled.VisibilityOff else Icons.Filled.Visibility,
+                                contentDescription = if (showPassword) "Hide password" else "Show password"
+                            )
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("gmail_password_input")
+                )
+
+                if (!isCreateAccountMode) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                        TextButton(
+                            onClick = { onPasswordReset(gmailInput) },
+                            enabled = !isBusy,
+                            modifier = Modifier.testTag("gmail_forgot_password_button")
+                        ) {
+                            Text("Forgot Password?", color = AmberPulse)
+                        }
+                    }
+                } else {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
+
+                Button(
+                    onClick = {
+                        if (isCreateAccountMode) {
+                            onEmailSignUp(accountNameInput, gmailInput, passwordInput)
+                        } else {
+                            onEmailSignIn(gmailInput, passwordInput)
+                        }
+                    },
+                    enabled = !isBusy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("gmail_submit_button"),
+                    colors = ButtonDefaults.buttonColors(containerColor = VioletAI, contentColor = NavyVoid)
+                ) {
+                    Icon(Icons.Filled.Email, contentDescription = null)
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = if (isCreateAccountMode) "Create Account with Gmail" else "Sign In with Gmail",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            // Runtime Firebase Project & SHA-1 Diagnostics Card
+            GuardianCard(glowAccent = AmberPulse) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showDiagnostics = !showDiagnostics },
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Firebase Project & SHA-1 Check",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = AmberPulse
+                    )
+                    Icon(
+                        imageVector = if (showDiagnostics) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = "Toggle Diagnostics",
+                        tint = AmberPulse
+                    )
+                }
+                if (showDiagnostics) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Project ID: ${diagnostics.firebaseProjectId}\n" +
+                            "Package: ${diagnostics.packageName}\n" +
+                            "Web Client ID: ${diagnostics.webClientId.take(36)}...\n" +
+                            "APK Signing SHA-1:\n${diagnostics.runtimeSha1}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            cm?.setPrimaryClip(ClipData.newPlainText("APK SHA-1", diagnostics.runtimeSha1))
+                            copiedShaHint = true
+                        },
+                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                    ) {
+                        Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.size(6.dp))
+                        Text(if (copiedShaHint) "SHA-1 Copied!" else "Copy APK SHA-1 Fingerprint")
+                    }
+                }
+            }
+
             GuardianCard {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Icon(Icons.Filled.AdminPanelSettings, contentDescription = null, tint = AmberPulse)
@@ -372,7 +562,7 @@ fun AuthScreen(
                     text = "• Stored in Firestore: UID, name, email, registration date, status, class & exam target.\n" +
                         "• Never stored in Firestore: passwords or personal Gemini API keys.\n" +
                         "• Admin access is verified strictly via server-managed Firebase UID allowlist rules.\n" +
-                        "• Note: Google Sign-In is provisioned automatically; enabling additional Email/Password sign-in requires enabling the Email/Password provider in Firebase Console.",
+                        "• If Google One-Tap shows cancelled, check that your APK SHA-1 above matches Firebase Console → Project Settings → Your Apps.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
