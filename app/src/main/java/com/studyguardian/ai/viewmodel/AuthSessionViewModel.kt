@@ -56,15 +56,13 @@ class AuthSessionViewModel(
     private val error = MutableStateFlow<String?>(null)
     private val busy = MutableStateFlow(false)
 
-    val gateState = combine(
+    private val baseGate = combine(
         splashElapsed,
         guardianRepo.profileFlow,
         keyStore.state,
-        guardianRepo.guestModeFlow,
         feedback,
-        error,
-        busy
-    ) { splash, profile, keyState, guest, message, err, isBusy ->
+        error
+    ) { splash, profile, keyState, message, err ->
         SessionGateState(
             showSplash = !splash,
             isGuestMode = true,
@@ -72,9 +70,12 @@ class AuthSessionViewModel(
             aiKeyState = keyState,
             authFeedbackMessage = message,
             authErrorMessage = err,
-            isAuthBusy = isBusy,
             welcomeCompleted = true
         )
+    }
+
+    val gateState = combine(baseGate, busy) { state, isBusy ->
+        state.copy(isAuthBusy = isBusy)
     }.stateIn(viewModelScope, SharingStarted.Eagerly, SessionGateState())
 
     init {
