@@ -3,12 +3,16 @@ package com.studyguardian.ai.ui.screens
 import android.annotation.SuppressLint
 import android.app.DownloadManager
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -240,6 +244,24 @@ fun StudyTubeScreen(
     var renderCrashCount by remember { mutableIntStateOf(0) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+    // Request media focus after the user's first player interaction. This fixes silent
+    // WebView playback on devices where the embedded player has not acquired audio focus.
+    // YouTube's own mute and volume controls remain untouched.
+    val audioManager = remember(context) {
+        context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    }
+    val studyTubeAudioFocus = remember(audioManager) {
+        AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build()
+            )
+            .setOnAudioFocusChangeListener { /* Embedded player manages pause/resume. */ }
+            .build()
+    }
+
     fun setImmersiveSystemBars(hidden: Boolean) {
         val window = activity?.window ?: return
         val controller = WindowCompat.getInsetsController(window, rootView)
@@ -299,6 +321,7 @@ fun StudyTubeScreen(
     DisposableEffect(Unit) {
         onDispose {
             exitVideoFullscreen()
+            runCatching { audioManager.abandonAudioFocusRequest(studyTubeAudioFocus) }
             safelyDetachAndDestroy(webViewRef)
             webViewRef = null
         }
@@ -591,6 +614,14 @@ fun StudyTubeScreen(
                                         val cookieManager = CookieManager.getInstance()
                                         cookieManager.setAcceptCookie(true)
                                         cookieManager.setAcceptThirdPartyCookies(this, true)
+
+                                        // Acquire audio focus on a real player tap without consuming the touch.
+                                        setOnTouchListener { _, event ->
+                                            if (event.action == MotionEvent.ACTION_UP) {
+                                                audioManager.requestAudioFocus(studyTubeAudioFocus)
+                                            }
+                                            false
+                                        }
 
                                         settings.apply {
                                             javaScriptEnabled = true
