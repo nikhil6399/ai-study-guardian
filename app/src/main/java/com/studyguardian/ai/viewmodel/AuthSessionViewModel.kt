@@ -1,19 +1,15 @@
 package com.studyguardian.ai.viewmodel
 
-import android.app.Application
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.repository.GuardianRepository
-import com.studyguardian.ai.repository.StudentAccountRepository
-import com.studyguardian.ai.repository.StudentCloudAccount
 import com.studyguardian.ai.security.PersonalAiKeyState
 import com.studyguardian.ai.security.SecureAiKeyStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.launch
@@ -21,7 +17,6 @@ import kotlinx.coroutines.launch
 /** Account-free local session. Firebase Auth/cloud sync have intentionally been removed. */
 data class SignInDiagnostics(
     val packageName: String = "",
-    val firebaseProjectId: String = "Removed",
     val webClientId: String = "Not used",
     val runtimeSha1: String = "Not used"
 )
@@ -34,8 +29,6 @@ data class SessionGateState(
     val isEmailVerified: Boolean = false,
     val isAdmin: Boolean = false,
     val isGuestMode: Boolean = true,
-    val cloudAccount: StudentCloudAccount? = null,
-    val cloudSyncError: String? = null,
     val localProfile: StudentProfileEntity? = null,
     val aiKeyState: PersonalAiKeyState = PersonalAiKeyState(),
     val isAuthBusy: Boolean = false,
@@ -46,9 +39,7 @@ data class SessionGateState(
 )
 
 class AuthSessionViewModel(
-    private val application: Application,
     private val guardianRepo: GuardianRepository,
-    @Suppress("UNUSED_PARAMETER") private val accountRepo: StudentAccountRepository,
     private val keyStore: SecureAiKeyStore
 ) : ViewModel() {
     private val splashElapsed = MutableStateFlow(false)
