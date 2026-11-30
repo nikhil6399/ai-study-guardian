@@ -158,12 +158,12 @@ jobs:
         if: steps.build_apk.outcome == 'success'
         run: ls -lh app/build/outputs/apk/debug/*.apk
 
-      - name: Upload Debug APK Artifact
+      - name: Upload Debug APK as a direct, non-ZIP artifact
         if: steps.build_apk.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7
         with:
-          name: ai-study-guardian-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          archive: false
           if-no-files-found: error
 
       - name: Upload Test Reports
