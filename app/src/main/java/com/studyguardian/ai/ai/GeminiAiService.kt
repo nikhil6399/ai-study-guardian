@@ -2,11 +2,7 @@ package com.studyguardian.ai.ai
 
 import android.content.Context
 import android.util.Log
-import com.google.firebase.Firebase
-import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
-import com.google.firebase.ai.type.Schema
-import com.google.firebase.ai.type.generationConfig
 import com.studyguardian.ai.analytics.StudyAnalyticsSnapshot
 import com.studyguardian.ai.data.ExamCountdownEntity
 import com.studyguardian.ai.data.StudentProfileEntity
@@ -59,129 +55,8 @@ class GeminiAiService(
 ) {
     private val appContext = context.applicationContext ?: context
 
-    private val teacherTextModel by lazy {
-        Firebase.ai.generativeModel(DEFAULT_MODEL)
-    }
-
-    private val timetableSchema by lazy {
-        Schema.obj(
-            properties = mapOf(
-                "summary" to Schema.string(description = "Brief summary of the weekly study timetable"),
-                "sessions" to Schema.array(
-                    items = Schema.obj(
-                        properties = mapOf(
-                            "dayOfWeek" to Schema.integer(description = "1=Monday through 7=Sunday"),
-                            "startMinuteOfDay" to Schema.integer(description = "Start minute of day 0..1439"),
-                            "endMinuteOfDay" to Schema.integer(description = "End minute of day 0..1439"),
-                            "subjectName" to Schema.string(description = "Study subject or break label"),
-                            "isBreak" to Schema.boolean(description = "True if recharge break"),
-                            "notes" to Schema.string(description = "Study focus note")
-                        )
-                    ),
-                    description = "Non-overlapping study and break sessions across days 1..7"
-                )
-            )
-        )
-    }
-
-    private val timetableJsonModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = DEFAULT_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = timetableSchema
-            }
-        )
-    }
-
-    private val studyPlanSchema by lazy {
-        Schema.obj(
-            properties = mapOf(
-                "title" to Schema.string(description = "Short title of the study plan"),
-                "summary" to Schema.string(description = "Summary of focus targets based on recorded metrics"),
-                "tasks" to Schema.array(
-                    items = Schema.string(),
-                    description = "Actionable study tasks"
-                ),
-                "breakRecommendation" to Schema.string(description = "Recommended break cadence")
-            )
-        )
-    }
-
-    private val studyPlanJsonModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = DEFAULT_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = studyPlanSchema
-            }
-        )
-    }
-
-    private val classifierSchema by lazy {
-        Schema.obj(
-            properties = mapOf(
-                "category" to Schema.enumeration(
-                    values = ContentCategory.entries.map { it.name },
-                    description = "Best matching category for the screen title"
-                ),
-                "reason" to Schema.string(description = "Short classification explanation")
-            )
-        )
-    }
-
-    private val classifierJsonModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = LITE_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = classifierSchema
-            }
-        )
-    }
-
-    private val mockTestSchema by lazy {
-        Schema.obj(
-            properties = mapOf(
-                "title" to Schema.string(description = "Descriptive mock test title"),
-                "questions" to Schema.array(
-                    items = Schema.obj(
-                        properties = mapOf(
-                            "question" to Schema.string(description = "Complete question stem"),
-                            "options" to Schema.array(
-                                items = Schema.string(),
-                                description = "Exactly 4 distinct MCQ choices"
-                            ),
-                            "correctIndex" to Schema.integer(description = "Zero-based index 0..3 of correct option"),
-                            "explanation" to Schema.string(description = "Step-by-step concise solution"),
-                            "topic" to Schema.string(description = "Chapter or subtopic name")
-                        )
-                    ),
-                    description = "Unique MCQ questions matching the requested class and pattern"
-                )
-            )
-        )
-    }
-
-    private val mockTestJsonModel by lazy {
-        Firebase.ai.generativeModel(
-            modelName = DEFAULT_MODEL,
-            generationConfig = generationConfig {
-                responseMimeType = "application/json"
-                responseSchema = mockTestSchema
-            }
-        )
-    }
-
     private fun activeProvider(): AiProvider =
         AiProviderRegistry.getProvider(SecureAiKeyStore.PROVIDER_GEMINI)
-
-    private fun isFirebaseAiReady(): Boolean = runCatching {
-        if (FirebaseApp.getApps(appContext).isEmpty()) {
-            FirebaseApp.initializeApp(appContext)
-        }
-        FirebaseApp.getApps(appContext).isNotEmpty()
-    }.getOrDefault(false)
 
     suspend fun testPersonalApiKey(rawKey: String): AiConnectionTestResult {
         if (!NetworkUtils.isOnline(appContext)) {
@@ -203,9 +78,8 @@ class GeminiAiService(
     ): Flow<AiStreamChunk> = flow {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
 
-        if (activePersonalKey == null && !firebaseReady) {
+        if (activePersonalKey == null) {
             val note = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
                 "Online AI is paused because your personal API quota was exhausted. Offline reference is active; update or remove your key in AI Settings."
             } else {
@@ -272,17 +146,7 @@ class GeminiAiService(
                         }
                     }
                 }
-            } else {
-                withTimeout(60_000L) {
-                    teacherTextModel.generateContentStream(studentContext).collect { chunk ->
-                        val chunkText = chunk.text.orEmpty()
-                        if (chunkText.isNotEmpty()) {
-                            accumulated.append(chunkText)
-                            emit(AiStreamChunk.Delta(accumulated.toString()))
-                        }
-                    }
-                }
-            }
+            } else { throw IllegalStateException("Personal Gemini API key is required.") }
 
             val errMsg = failedMessage
             if (errMsg != null) {
@@ -331,9 +195,8 @@ class GeminiAiService(
     ): GeneratedScheduleProposal {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
 
-        if (activePersonalKey == null && !firebaseReady) {
+        if (activePersonalKey == null) {
             val reason = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
                 "Online AI paused (personal key quota exceeded)"
             } else {
@@ -432,13 +295,7 @@ class GeminiAiService(
                 }
                 res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
                 res.jsonText
-            } else {
-                val response = withTimeout(60_000L) {
-                    timetableJsonModel.generateContent(prompt)
-                }
-                response.text?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("Firebase AI returned an empty timetable response.")
-            }
+            } else { throw IllegalStateException("Personal Gemini API key is required.") }
 
             val obj = JSONObject(rawJson)
             val summary = obj.optString("summary", "Personalized $examTarget Study Schedule")
@@ -500,9 +357,8 @@ class GeminiAiService(
     ): AiStudyPlanResult {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
 
-        if ((activePersonalKey == null && !firebaseReady) || !NetworkUtils.isOnline(appContext)) {
+        if ((activePersonalKey == null) || !NetworkUtils.isOnline(appContext)) {
             val reason = when {
                 !NetworkUtils.isOnline(appContext) -> "Device offline"
                 keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) -> "Online AI paused (quota exceeded)"
@@ -581,13 +437,7 @@ class GeminiAiService(
                 }
                 res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
                 res.jsonText
-            } else {
-                val response = withTimeout(60_000L) {
-                    studyPlanJsonModel.generateContent(prompt)
-                }
-                response.text?.takeIf { it.isNotBlank() }
-                    ?: throw IllegalStateException("Firebase AI returned an empty study plan response.")
-            }
+            } else { throw IllegalStateException("Personal Gemini API key is required.") }
 
             val obj = JSONObject(rawJson)
             val tasksArr = obj.getJSONArray("tasks")
@@ -639,9 +489,8 @@ class GeminiAiService(
     ): Flow<AiStreamChunk> = flow {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
 
-        if (activePersonalKey == null && !firebaseReady) {
+        if (activePersonalKey == null) {
             val note = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
                 "Online AI paused due to quota limit. Showing local analytics report."
             } else {
@@ -700,17 +549,7 @@ class GeminiAiService(
                         }
                     }
                 }
-            } else {
-                withTimeout(60_000L) {
-                    teacherTextModel.generateContentStream(prompt).collect { chunk ->
-                        val chunkText = chunk.text.orEmpty()
-                        if (chunkText.isNotEmpty()) {
-                            acc.append(chunkText)
-                            emit(AiStreamChunk.Delta(acc.toString()))
-                        }
-                    }
-                }
-            }
+            } else { throw IllegalStateException("Personal Gemini API key is required.") }
 
             val errMsg = failedMessage
             if (errMsg != null) {
@@ -746,8 +585,7 @@ class GeminiAiService(
     ): AiContentClassificationResult? {
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
-        if (activePersonalKey == null && !firebaseReady) return null
+        if (activePersonalKey == null) return null
         if (!NetworkUtils.isOnline(appContext)) return null
         val safeSnippet = sanitizedTitleSnippet.take(120)
         if (safeSnippet.isBlank()) return null
@@ -775,12 +613,7 @@ class GeminiAiService(
                     )
                 }
                 res.jsonText ?: return null
-            } else {
-                val res = withTimeout(15_000L) {
-                    classifierJsonModel.generateContent(prompt)
-                }
-                res.text?.takeIf { it.isNotBlank() } ?: return null
-            }
+            } else { return null }
 
             val json = JSONObject(raw)
             val cat = runCatching { ContentCategory.valueOf(json.optString("category", "UNKNOWN")) }
@@ -808,9 +641,8 @@ class GeminiAiService(
         val targetCount = questionCount.coerceIn(5, 50)
         val personalKey = keyStore.getApiKey(SecureAiKeyStore.PROVIDER_GEMINI)
         val activePersonalKey = personalKey?.takeIf { it.isNotBlank() && !keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI) }
-        val firebaseReady = activePersonalKey == null && isFirebaseAiReady()
 
-        if (activePersonalKey == null && !firebaseReady) {
+        if (activePersonalKey == null) {
             val reason = if (keyStore.isQuotaPaused(SecureAiKeyStore.PROVIDER_GEMINI)) {
                 "Online AI paused (personal key quota exceeded)"
             } else {
@@ -915,13 +747,7 @@ class GeminiAiService(
                     }
                     res.modelUsed?.let { keyStore.setDetectedModel(SecureAiKeyStore.PROVIDER_GEMINI, it) }
                     res.jsonText
-                } else {
-                    val response = withTimeout(60_000L) {
-                        mockTestJsonModel.generateContent(prompt)
-                    }
-                    response.text?.takeIf { it.isNotBlank() }
-                        ?: throw IllegalStateException("Firebase AI returned an empty mock test batch.")
-                }
+                } else { throw IllegalStateException("Personal Gemini API key is required.") }
 
                 val obj = JSONObject(rawJson)
                 if (batchIdx == 0) {
