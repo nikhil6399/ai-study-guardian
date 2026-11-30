@@ -519,7 +519,7 @@ fun ProfileScreen(
                     icon = Icons.Filled.Person,
                     tag = "nav_local_profile"
                 ) {
-                    onNavigate(AppRoute.FirebaseAccount)
+                    onNavigate(AppRoute.LocalProfile)
                 }
             }
 
