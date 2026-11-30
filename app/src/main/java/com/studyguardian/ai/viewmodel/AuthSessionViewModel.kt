@@ -294,7 +294,7 @@ class AuthSessionViewModel(
                         request = request
                     )
                 } catch (primaryErr: NoCredentialException) {
-                    Log.w(AUTH_TAG, "Primary SignInWithGoogleOption returned NoCredentialException; retrying with filterByAuthorizedAccounts=false", primaryErr)
+                    Log.i(AUTH_TAG, "No authorized Google account found; trying account selection.")
                     val googleIdOption = GetGoogleIdOption.Builder()
                         .setFilterByAuthorizedAccounts(false)
                         .setServerClientId(webClientId)
@@ -310,7 +310,7 @@ class AuthSessionViewModel(
                 }
                 handleCredentialResponse(firebaseAuth, response.credential)
             } catch (e: GetCredentialCancellationException) {
-                Log.e(AUTH_TAG, "Google Sign-In cancelled/config error. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                Log.i(AUTH_TAG, "Google Sign-In was cancelled or could not complete.")
                 val detail = e.errorMessage?.toString()?.takeIf { it.isNotBlank() }
                 authError.value = if (detail != null && !detail.contains("cancel", ignoreCase = true)) {
                     "Google Sign-In stopped (${e.type}: $detail). Check SHA-1/Web Client ID or use Start Locally."
@@ -318,17 +318,17 @@ class AuthSessionViewModel(
                     "Sign-in was cancelled. Select a Google account or use 'Start Locally' without Firebase."
                 }
             } catch (e: NoCredentialException) {
-                Log.e(AUTH_TAG, "No Google credentials. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                Log.w(AUTH_TAG, "No Google credential was available on this device.")
                 authError.value = "No Google account found on this device. Add one in Settings or use 'Start Locally'."
             } catch (e: GetCredentialException) {
-                Log.e(AUTH_TAG, "Credential Manager error. Error type: ${e.type}, Message: ${e.errorMessage}", e)
+                Log.w(AUTH_TAG, "Credential Manager failed (" + e.type + ").")
                 authError.value = e.errorMessage?.toString()
                     ?: e.localizedMessage
                     ?: "Google Sign-In failed. Please try again or use 'Start Locally'."
             } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                Log.e(AUTH_TAG, "Firebase Google Sign-In failed", t)
+                Log.e(AUTH_TAG, "Google sign-in failed (" + t.javaClass.simpleName + ").")
                 authError.value = t.localizedMessage ?: "Authentication failed. Please try again."
             } finally {
                 authBusy.value = false
@@ -425,7 +425,7 @@ class AuthSessionViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(AUTH_TAG, "Email sign-in failed", e)
+                Log.e(AUTH_TAG, "Email sign-in failed (" + e.javaClass.simpleName + ").")
                 authError.value = mapEmailAuthError(e)
             } finally {
                 authBusy.value = false
@@ -471,7 +471,7 @@ class AuthSessionViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(AUTH_TAG, "Email account creation failed", e)
+                Log.e(AUTH_TAG, "Email account creation failed (" + e.javaClass.simpleName + ").")
                 authError.value = mapEmailAuthError(e)
             } finally {
                 authBusy.value = false
@@ -501,7 +501,7 @@ class AuthSessionViewModel(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(AUTH_TAG, "Password reset failed", e)
+                Log.e(AUTH_TAG, "Password reset failed (" + e.javaClass.simpleName + ").")
                 authError.value = mapEmailAuthError(e)
             } finally {
                 authBusy.value = false
