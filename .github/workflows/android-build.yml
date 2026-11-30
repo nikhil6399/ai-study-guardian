@@ -2,9 +2,9 @@ name: Android Debug APK Build
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, remove-firebase-local-first ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, remove-firebase-local-first ]
   workflow_dispatch:
 
 permissions:
@@ -147,7 +147,6 @@ jobs:
 
       - name: Run Unit & Robolectric Tests
         id: unit_tests
-        continue-on-error: true
         run: gradle :app:testDebugUnitTest --stacktrace
 
       - name: Build Debug APK
