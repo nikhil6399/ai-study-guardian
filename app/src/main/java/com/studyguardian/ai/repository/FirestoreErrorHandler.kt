@@ -15,26 +15,29 @@ enum class OperationType(val value: String) {
 }
 
 fun handleFirestoreError(exception: Throwable, operationType: OperationType, path: String?): String {
-    val causes = generateSequence(exception) { it.cause }
-    val rootError = causes.firstOrNull { it is FirebaseFirestoreException }
-        ?: causes.firstOrNull { it !is CancellationException }
+    val rootError = generateSequence(exception) { it.cause }
+        .firstOrNull { it is FirebaseFirestoreException }
+        ?: generateSequence(exception) { it.cause }
+            .firstOrNull { it !is CancellationException }
         ?: exception
 
-    val currentUser = runCatching { Firebase.auth.currentUser }.getOrNull()
-
-    val providerInfoLi    // Avoid writing account identifiers, email, document paths or raw server
-    // messages to device logs. Keep only a sanitized error category and operation.
-    val safeMessage = if (rootError is FirebaseFirestoreException) {
-        "Firestore " + rootError.code.name
+    // Never put account identifiers, email, document paths, or raw server
+    // messages into device logs. Return a sanitized diagnostic to callers too.
+    val safeType = if (rootError is FirebaseFirestoreException) {
+        "Firestore_" + rootError.code.name
     } else {
         rootError.javaClass.simpleName.ifBlank { "UnknownError" }
     }
     val diagnostic = JSONObject().apply {
-        put("errorType", safeMessage)
+        put("errorType", safeType)
         put("operation", operationType.value)
     }.toString()
     Log.e("FirestoreError", diagnostic)
-= generateSequence(exception) { it.cause }
+    return diagnostic
+}
+
+fun friendlyFirestoreMessage(exception: Throwable): String {
+    val root = generateSequence(exception) { it.cause }
         .filterIsInstance<FirebaseFirestoreException>()
         .firstOrNull()
     val msg = root?.message ?: exception.localizedMessage.orEmpty()
