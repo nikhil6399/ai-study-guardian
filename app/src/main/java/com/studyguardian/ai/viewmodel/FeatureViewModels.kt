@@ -16,7 +16,6 @@ import com.studyguardian.ai.data.GuardianSettingsState
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.data.StudyPlanEntity
 import com.studyguardian.ai.data.SubjectEntity
-import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
 import com.studyguardian.ai.domain.BreakPermissionMode
 import com.studyguardian.ai.domain.UiState
@@ -311,10 +310,6 @@ class ProfileSettingsViewModel(
     ) {
         viewModelScope.launch {
             repository.saveProfileAndSeedSubjects(profile, selectedSubjects, weakSubjects)
-            val user = runCatching { Firebase.auth.currentUser }.getOrNull()
-            if (user != null && accountRepo != null) {
-                accountRepo.saveStudentProfile(user.uid, user.email.orEmpty(), profile)
-            }
         }
     }
 
@@ -341,10 +336,6 @@ class ProfileSettingsViewModel(
     fun deleteAllLocalData(onComplete: () -> Unit) {
         viewModelScope.launch {
             repository.deleteAllLocalData()
-            val user = runCatching { Firebase.auth.currentUser }.getOrNull()
-            if (user != null && accountRepo != null) {
-                accountRepo.deleteStudentAccount(user.uid)
-            }
             clearedMsg.value = "All local data deleted."
             onComplete()
         }
