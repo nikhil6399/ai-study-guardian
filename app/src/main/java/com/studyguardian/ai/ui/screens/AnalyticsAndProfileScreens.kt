@@ -588,7 +588,7 @@ fun ProfileScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Unity Ads Reward Center", style = MaterialTheme.typography.titleMedium, color = CyberMint)
                             Text(
-                                "Watch a short ad (Real Money Mode • Game ID: 800445167) to earn bonus AI mock test credits.",
+                                "Watch an optional rewarded ad. Ad rewards are not yet connected to a local credit wallet.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -602,7 +602,7 @@ fun ProfileScreen(
                                 com.studyguardian.ai.ads.UnityAdsHelper.showRewardedAd(
                                     activity = act,
                                     onRewardEarned = {
-                                        adStatusMessage = "Reward earned! +50 AI Study Credits & Streak Bonus added."
+                                        adStatusMessage = "Ad completed. No study credits were added because the credit wallet is not implemented."
                                     },
                                     onFallbackOrSkipped = {
                                         adStatusMessage = "Ad skipped or unavailable right now."
@@ -615,7 +615,7 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CyberMint, contentColor = NavyVoid)
                     ) {
-                        Text("Watch Rewarded Ad & Earn Bonus", fontWeight = FontWeight.Bold)
+                        Text("Watch Rewarded Ad", fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
