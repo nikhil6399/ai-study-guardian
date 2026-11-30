@@ -93,7 +93,7 @@ jobs:
         run: ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Publish APK as a direct GitHub Release download
-        if: steps.build_apk.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        if: steps.build_apk.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/remove-firebase-local-first')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
