@@ -34,7 +34,7 @@ data class PersonalAiKeyState(
  * Android Keystore (AES-256-GCM).
  *
  * Isolation & Privacy guarantees:
- * - Never uploaded to Firebase Auth, Cloud Firestore, or any developer server.
+ * - Never uploaded to any developer cloud service or server.
  * - Never printed in Logcat, crash reports, or analytics.
  * - Never shared across users/devices.
  */

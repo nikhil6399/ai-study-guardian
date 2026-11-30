@@ -19,8 +19,7 @@ sealed interface AppRoute {
     @Serializable data object ExamCountdown : AppRoute
     @Serializable data object Settings : AppRoute
     @Serializable data object AiSettings : AppRoute
-    @Serializable data object FirebaseAccount : AppRoute
-    @Serializable data object AdminDashboard : AppRoute
+    @Serializable data object LocalProfile : AppRoute
     @Serializable data object Privacy : AppRoute
     @Serializable data object PermissionsGuide : AppRoute
     @Serializable data object StudyAlarms : AppRoute

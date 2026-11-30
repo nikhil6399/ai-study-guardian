@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
 import android.util.Log
+import java.util.concurrent.atomic.AtomicBoolean
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.wrapContentHeight
@@ -80,9 +81,19 @@ object UnityAdsHelper {
         onRewardEarned: () -> Unit,
         onFallbackOrSkipped: () -> Unit
     ) {
+        val callbackSent = AtomicBoolean(false)
+        fun failSafely() {
+            if (callbackSent.compareAndSet(false, true)) onFallbackOrSkipped()
+        }
+        fun rewardSafely() {
+            if (callbackSent.compareAndSet(false, true)) onRewardEarned()
+        }
+
         if (!isInitialized) {
             initialize(activity)
-            onRewardEarned()
+            // Initialization is asynchronous. Never grant a reward merely because
+            // the SDK was not ready; ask the user to retry after initialization.
+            failSafely()
             return
         }
         try {
@@ -98,9 +109,9 @@ object UnityAdsHelper {
                                 state: UnityAds.UnityAdsShowCompletionState
                             ) {
                                 if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
-                                    onRewardEarned()
+                                    rewardSafely()
                                 } else {
-                                    onFallbackOrSkipped()
+                                    failSafely()
                                 }
                             }
 
@@ -110,7 +121,7 @@ object UnityAdsHelper {
                                 message: String
                             ) {
                                 Log.w(TAG, "Rewarded show failed: $error - $message")
-                                onFallbackOrSkipped()
+                                failSafely()
                             }
 
                             override fun onUnityAdsShowStart(placementId: String) {}
@@ -124,13 +135,13 @@ object UnityAdsHelper {
                     error: UnityAds.UnityAdsLoadError,
                     message: String
                 ) {
-                    Log.w(TAG, "Rewarded load failed: $error - $message")
-                    onRewardEarned()
+                    Log.w(TAG, "Rewarded ad load failed (${error.name}); no reward granted.")
+                    failSafely()
                 }
             })
         } catch (t: Throwable) {
-            Log.e(TAG, "Rewarded ad exception", t)
-            onRewardEarned()
+            Log.e(TAG, "Rewarded ad failed (${t.javaClass.simpleName}); no reward granted.")
+            failSafely()
         }
     }
 

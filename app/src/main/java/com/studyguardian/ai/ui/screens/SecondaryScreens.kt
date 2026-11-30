@@ -479,8 +479,8 @@ fun PrivacyScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             "• Your schedules, study logs, exam countdowns, and AI chat history are stored locally on your device using Room & DataStore.\n" +
-                                "• Your Firebase student profile stores only account & academic metadata (never passwords or API keys).\n" +
-                                "• Your personal Gemini API key is encrypted on-device with Android Keystore (AES-256-GCM) and never uploaded to Firestore.\n" +
+                                "• Your local student profile and study data stay on this device.\n" +
+                                "• Your Gemini API key is encrypted on-device with Android Keystore (AES-256-GCM) and is not sent to a developer cloud database.\n" +
                                 "• No automatic screen recording or screenshot uploads.",
                             style = MaterialTheme.typography.bodySmall
                         )

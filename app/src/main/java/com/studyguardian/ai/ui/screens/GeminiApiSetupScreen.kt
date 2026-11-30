@@ -395,7 +395,7 @@ fun GeminiApiSetupScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = "• Encrypted on-device using Android Keystore (AES-256-GCM).\n" +
-                                "• Never uploaded to Firebase/Firestore or any developer server.\n" +
+                                "• Never uploaded to any developer server.\n" +
                                 "• Never shared across students and never printed in logs or analytics.\n" +
                                 "• Note: No client-side device storage can guarantee 100% immunity against extraction on rooted or compromised devices.",
                             style = MaterialTheme.typography.bodySmall,

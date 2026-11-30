@@ -501,7 +501,7 @@ fun ProfileScreen(
                 val aiSubtitle = when {
                     sessionState.aiKeyState.quotaPaused -> "Quota paused (${sessionState.aiKeyState.maskedKey}) • Tap to manage"
                     sessionState.aiKeyState.hasKey -> "Personal Key (${sessionState.aiKeyState.maskedKey}) • ${sessionState.aiKeyState.activeModel.ifBlank { "Gemini" }}"
-                    else -> "Built-in Gemini AI active • Optional: add personal key"
+                    else -> "Add a Gemini API key for online AI • Offline tools still work"
                 }
                 ProfileNavRow(
                     title = "AI Settings • Gemini API Key",
@@ -513,30 +513,13 @@ fun ProfileScreen(
                 }
             }
             item {
-                val accountTitle = if (sessionState.isGuestMode) "Student Profile • Guest Mode" else "Firebase Account"
-                val accountSubtitle = if (sessionState.isGuestMode) {
-                    "Offline Local Mode (बिना login) • Tap to view or connect Google"
-                } else {
-                    "${sessionState.firebaseEmail.ifBlank { "Signed in" }} • Status: ${sessionState.cloudAccount?.accountStatus ?: "ACTIVE"}"
-                }
                 ProfileNavRow(
-                    title = accountTitle,
-                    subtitle = accountSubtitle,
-                    icon = if (sessionState.isGuestMode) Icons.Filled.Person else Icons.Filled.VerifiedUser,
-                    tag = "nav_firebase_account"
+                    title = "Local Student Profile",
+                    subtitle = "Stored on this device • No sign-in or cloud account",
+                    icon = Icons.Filled.Person,
+                    tag = "nav_local_profile"
                 ) {
-                    onNavigate(AppRoute.FirebaseAccount)
-                }
-            }
-            item {
-                ProfileNavRow(
-                    title = if (sessionState.isAdmin) "Admin Dashboard (Owner)" else "Admin Access & Owner Setup",
-                    subtitle = if (sessionState.isAdmin) "View students, search, activate/suspend or delete accounts"
-                    else "Owner-only dashboard secured by Firestore rules",
-                    icon = Icons.Filled.AdminPanelSettings,
-                    tag = "nav_admin_dashboard"
-                ) {
-                    onNavigate(AppRoute.AdminDashboard)
+                    onNavigate(AppRoute.LocalProfile)
                 }
             }
 
@@ -588,7 +571,7 @@ fun ProfileScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text("Unity Ads Reward Center", style = MaterialTheme.typography.titleMedium, color = CyberMint)
                             Text(
-                                "Watch a short ad (Real Money Mode • Game ID: 800445167) to earn bonus AI mock test credits.",
+                                "Watch an optional rewarded ad. Ad rewards are not yet connected to a local credit wallet.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -602,7 +585,7 @@ fun ProfileScreen(
                                 com.studyguardian.ai.ads.UnityAdsHelper.showRewardedAd(
                                     activity = act,
                                     onRewardEarned = {
-                                        adStatusMessage = "Reward earned! +50 AI Study Credits & Streak Bonus added."
+                                        adStatusMessage = "Ad completed. No study credits were added because the credit wallet is not implemented."
                                     },
                                     onFallbackOrSkipped = {
                                         adStatusMessage = "Ad skipped or unavailable right now."
@@ -615,7 +598,7 @@ fun ProfileScreen(
                         modifier = Modifier.fillMaxWidth().height(48.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = CyberMint, contentColor = NavyVoid)
                     ) {
-                        Text("Watch Rewarded Ad & Earn Bonus", fontWeight = FontWeight.Bold)
+                        Text("Watch Rewarded Ad", fontWeight = FontWeight.Bold)
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
@@ -649,7 +632,7 @@ fun ProfileScreen(
                 ) {
                     Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null, tint = AlertCoral)
                     Spacer(modifier = Modifier.size(8.dp))
-                    Text(if (sessionState.isGuestMode) "Exit Guest Mode / Sign In" else "Logout", color = AlertCoral, fontWeight = FontWeight.Bold)
+                    Text(if (sessionState.isGuestMode) "Continue in Local Mode" else "Continue in Local Mode", color = AlertCoral, fontWeight = FontWeight.Bold)
                 }
             }
         }

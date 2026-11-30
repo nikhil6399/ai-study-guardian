@@ -1,10 +1,14 @@
 name: Android Debug APK Build
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, remove-firebase-local-first ]
   pull_request:
-    branches: [ main, master ]
+    branches: [ main, master, remove-firebase-local-first ]
   workflow_dispatch:
 
 permissions:
@@ -63,92 +67,22 @@ jobs:
           fi
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
-      - name: Configure and Validate Firebase google-services.json
-        env:
-          FIREBASE_GOOGLE_SERVICES_JSON: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON }}
-          FIREBASE_GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.FIREBASE_GOOGLE_SERVICES_JSON_BASE64 }}
-        run: |
-          python3 -c '
-          import base64, glob, json, os, shutil
-
-          def parse_json_safely(content):
-              if not content or not isinstance(content, str):
-                  return None
-              cleaned = content.strip().lstrip("\ufeff")
-              # Try direct JSON parse
-              try:
-                  obj = json.loads(cleaned)
-                  if isinstance(obj, dict) and "project_info" in obj:
-                      return obj
-              except Exception:
-                  pass
-              # Try Base64 decode
-              try:
-                  raw_bytes = cleaned.encode("utf-8", errors="ignore")
-                  decoded_bytes = base64.b64decode(raw_bytes, validate=False)
-                  obj = json.loads(decoded_bytes.decode("utf-8", errors="ignore"))
-                  if isinstance(obj, dict) and "project_info" in obj:
-                      return obj
-              except Exception:
-                  pass
-              return None
-
-          target = "app/google-services.json"
-          configured = False
-
-          # 1. Prioritize GitHub Actions secrets so user Firebase project overrides repo fallbacks
-          for secret_key in ["FIREBASE_GOOGLE_SERVICES_JSON", "FIREBASE_GOOGLE_SERVICES_JSON_BASE64"]:
-              raw_secret = os.environ.get(secret_key, "")
-              obj = parse_json_safely(raw_secret)
-              if obj:
-                  os.makedirs("app", exist_ok=True)
-                  with open(target, "w", encoding="utf-8") as f:
-                      json.dump(obj, f, indent=2)
-                  configured = True
-                  pid = obj.get("project_info", {}).get("project_id", "unknown")
-                  print(f"::notice title=Firebase::Configured app/google-services.json from secret {secret_key} (project={pid})")
-                  break
-
-          # 2. Check existing app/google-services.json
-          if not configured and os.path.isfile(target):
-              try:
-                  with open(target, "r", encoding="utf-8") as f:
-                      d = json.load(f)
-                      if isinstance(d, dict) and "project_info" in d:
-                          configured = True
-                          pid = d.get("project_info", {}).get("project_id", "unknown")
-                          print(f"::notice title=Firebase::Using existing app/google-services.json (project={pid})")
-              except Exception:
-                  pass
-
-          # 3. Check alternate files in repo (e.g. app/google-services-3.json, etc.)
-          if not configured:
-              candidates = sorted(glob.glob("app/google-services*.json") + glob.glob("google-services*.json"))
-              for c in candidates:
-                  if c == target:
-                      continue
-                  try:
-                      with open(c, "r", encoding="utf-8") as f:
-                          d = json.load(f)
-                          if isinstance(d, dict) and "project_info" in d:
-                              shutil.copyfile(c, target)
-                              configured = True
-                              pid = d.get("project_info", {}).get("project_id", "unknown")
-                              print(f"::notice title=Firebase::Copied {c} to {target} (project={pid})")
-                              break
-                  except Exception:
-                      pass
-
-          if configured:
-              print("Firebase configuration is ready.")
-          else:
-              print("::warning title=Firebase::app/google-services.json not found and no valid secret provided. Building with Google Services WARN passthrough.")
-          '
-
-      - name: Run Unit & Robolectric Tests
+      - name: Run Unit & Robolectric Tests (retry transient Maven rate limits)
         id: unit_tests
-        continue-on-error: true
-        run: gradle :app:testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Unit test attempt ${attempt}/4"
+            if gradle :app:testDebugUnitTest --stacktrace; then
+              exit 0
+            fi
+            status=$?
+            if [ "$attempt" -lt 4 ]; then
+              echo "Gradle failed (possibly Maven Central rate limiting); retrying after backoff."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Build Debug APK
         id: build_apk
@@ -159,17 +93,18 @@ jobs:
         run: ls -lh app/build/outputs/apk/debug/*.apk
 
       - name: Publish APK as a direct GitHub Release download
-        if: steps.build_apk.outcome == 'success' && github.event_name != 'pull_request'
+        if: steps.build_apk.outcome == 'success' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.ref == 'refs/heads/remove-firebase-local-first')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="debug-apk-${GITHUB_RUN_NUMBER}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk --title "AI Study Guardian Debug APK - Build ${GITHUB_RUN_NUMBER}" --notes "Automated APK from commit ${GITHUB_SHA}; direct APK asset, no ZIP extraction." --prerelease
 
-      - name: Upload Debug APK as a direct, non-ZIP artifact
+      - name: Upload direct APK file (no ZIP extraction)
         if: steps.build_apk.outcome == 'success'
         uses: actions/upload-artifact@v7
         with:
+          name: ai-study-guardian-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           archive: false
           if-no-files-found: error

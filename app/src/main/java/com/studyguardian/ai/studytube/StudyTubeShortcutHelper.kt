@@ -30,7 +30,7 @@ object StudyTubeShortcutHelper {
         val shortcut = ShortcutInfoCompat.Builder(context, SHORTCUT_ID)
             .setShortLabel("StudyTube")
             .setLongLabel("StudyTube • Study & Coding YouTube")
-            .setIcon(IconCompat.createWithResource(context, R.mipmap.ic_launcher))
+            .setIcon(IconCompat.createWithResource(context, R.drawable.ic_studytube_shortcut))
             .setIntent(launchIntent)
             .build()
 

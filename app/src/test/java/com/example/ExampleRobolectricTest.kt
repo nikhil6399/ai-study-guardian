@@ -2,15 +2,10 @@ package com.example
 
 import android.app.Application
 import android.content.Context
-import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.google.firebase.appcheck.recaptcha.RecaptchaAppCheckProviderFactory
-import com.google.firebase.firestore.FirebaseFirestore
-import com.studyguardian.ai.ai.configureAppCheck
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.database.StudyGuardianDatabase
-import com.studyguardian.ai.repository.StudentAccountRepository
 import com.studyguardian.ai.repository.StudyGuardianContainer
 import com.studyguardian.ai.viewmodel.AuthSessionViewModel
 import kotlinx.coroutines.test.runTest
@@ -25,12 +20,12 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import android.os.Looper
 import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class ExampleRobolectricTest {
-
     private lateinit var db: StudyGuardianDatabase
 
     @Before
@@ -47,16 +42,15 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `read app_name string from context`() {
+    fun `read app name from resources`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val appName = context.getString(R.string.app_name)
-        assertEquals("AI Study Guardian", appName)
+        assertEquals("AI Study Guardian", context.getString(R.string.app_name))
     }
 
     @Test
     fun `profile persists in Room database`() = runTest {
         val profile = StudentProfileEntity(
-            name = "Priya",
+            name = "Student",
             classLevel = "CLASS_12",
             examTarget = "NEET",
             dailyAvailableHours = 7.5f,
@@ -65,60 +59,28 @@ class ExampleRobolectricTest {
         db.profileDao().upsertProfile(profile)
         val loaded = db.profileDao().getProfileOnce()
         assertNotNull(loaded)
-        assertEquals("Priya", loaded?.name)
+        assertEquals("Student", loaded?.name)
         assertEquals(7.5f, loaded?.dailyAvailableHours)
     }
 
     @Test
-    fun `app startup initializes safely when Firebase is unconfigured`() {
+    fun `session always starts in local guest mode without remote identity`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        configureAppCheck(app, null)
         val repo = StudyGuardianContainer.getRepository(app)
         val keyStore = StudyGuardianContainer.getSecureKeyStore(app)
-        val accountRepo = StudentAccountRepository(null as FirebaseFirestore?)
-        val authViewModel = AuthSessionViewModel(
-            application = app,
-            guardianRepo = repo,
-            accountRepo = accountRepo,
-            keyStore = keyStore,
-            auth = null
-        )
-        assertNotNull(authViewModel.gateState.value)
-        assertFalse(authViewModel.gateState.value.isAdmin)
+        val viewModel = AuthSessionViewModel(repo, keyStore)
+        val state = viewModel.gateState.value
+        assertNotNull(state)
+        org.junit.Assert.assertTrue(state.isGuestMode)
     }
 
     @Test
-    fun `MainActivity boots cleanly through Splash and Welcome`() {
+    fun `MainActivity boots without a remote account service`() {
         val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         val activity = controller.get()
         assertNotNull(activity)
         shadowOf(Looper.getMainLooper()).idleFor(1500, TimeUnit.MILLISECONDS)
         assertFalse(activity.isFinishing)
-        assertNotNull(RecaptchaAppCheckProviderFactory.getInstance(activity.getString(R.string.recaptcha_site_key)))
         controller.pause().stop().destroy()
-    }
-
-    @Test
-    fun `continueAsGuest activates guest mode without login`() = runTest {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        val repo = StudyGuardianContainer.getRepository(app)
-        val keyStore = StudyGuardianContainer.getSecureKeyStore(app)
-        val accountRepo = StudentAccountRepository(null as FirebaseFirestore?)
-        val authViewModel = AuthSessionViewModel(
-            application = app,
-            guardianRepo = repo,
-            accountRepo = accountRepo,
-            keyStore = keyStore,
-            auth = null
-        )
-
-        repo.setGuestMode(true)
-        authViewModel.continueAsGuest()
-        shadowOf(Looper.getMainLooper()).idleFor(500, TimeUnit.MILLISECONDS)
-
-        val state = authViewModel.gateState.value
-        org.junit.Assert.assertTrue(state.welcomeCompleted)
-        org.junit.Assert.assertTrue(state.isGuestMode)
-        org.junit.Assert.assertNull(state.firebaseUid)
     }
 }
