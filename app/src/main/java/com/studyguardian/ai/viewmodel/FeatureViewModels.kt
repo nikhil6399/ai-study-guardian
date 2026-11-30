@@ -16,12 +16,10 @@ import com.studyguardian.ai.data.GuardianSettingsState
 import com.studyguardian.ai.data.StudentProfileEntity
 import com.studyguardian.ai.data.StudyPlanEntity
 import com.studyguardian.ai.data.SubjectEntity
-import com.google.firebase.auth.auth
 import com.studyguardian.ai.domain.BreakPermissionMode
 import com.studyguardian.ai.domain.UiState
 import com.studyguardian.ai.domain.UnknownContentRule
 import com.studyguardian.ai.repository.GuardianRepository
-import com.studyguardian.ai.repository.StudentAccountRepository
 import com.studyguardian.ai.scheduler.ScheduleEngine
 import com.studyguardian.ai.scheduler.ScheduleRuntimeStatus
 import com.studyguardian.ai.utils.InstalledAppInfo
@@ -290,7 +288,6 @@ data class ProfileSettingsUiState(
 
 class ProfileSettingsViewModel(
     private val repository: GuardianRepository,
-    private val accountRepo: StudentAccountRepository? = null
 ) : ViewModel() {
     private val clearedMsg = MutableStateFlow<String?>(null)
 
