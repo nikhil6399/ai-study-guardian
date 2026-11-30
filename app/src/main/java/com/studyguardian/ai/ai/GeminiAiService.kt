@@ -2,7 +2,6 @@ package com.studyguardian.ai.ai
 
 import android.content.Context
 import android.util.Log
-import com.google.firebase.ai.ai
 import com.studyguardian.ai.analytics.StudyAnalyticsSnapshot
 import com.studyguardian.ai.data.ExamCountdownEntity
 import com.studyguardian.ai.data.StudentProfileEntity
