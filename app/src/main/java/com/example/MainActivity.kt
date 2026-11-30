@@ -53,7 +53,7 @@ class MainActivity : ComponentActivity() {
             val settingsState by mainViewModel.settingsState.collectAsStateWithLifecycle()
             val gateState by authViewModel.gateState.collectAsStateWithLifecycle()
 
-            var apiStepDismissed by remember(gateState.firebaseUid, gateState.isGuestMode) { mutableStateOf(false) }
+            var apiStepDismissed by remember(gateState.isGuestMode) { mutableStateOf(false) }
 
             AIStudyGuardianTheme(themeMode = settingsState.themeMode) {
                 androidx.compose.runtime.LaunchedEffect(authViewModel) {
@@ -87,8 +87,8 @@ class MainActivity : ComponentActivity() {
                             launchNonce = launchNonce,
                             onLaunchDestinationHandled = { pendingDestination = null },
                             onRefreshSession = { authViewModel.refreshUserAndAccountStatus() },
-                            onSignOut = { authViewModel.signOut(this@MainActivity) },
-                            onSignInRequested = { authViewModel.signInWithGoogle(this@MainActivity) }
+                            onSignOut = { authViewModel.signOut() },
+                            onSignInRequested = {}
                         )
                     }
                 }
