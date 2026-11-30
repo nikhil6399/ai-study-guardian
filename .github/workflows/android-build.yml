@@ -67,9 +67,22 @@ jobs:
           fi
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
-      - name: Run Unit & Robolectric Tests
+      - name: Run Unit & Robolectric Tests (retry transient Maven rate limits)
         id: unit_tests
-        run: gradle :app:testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          for attempt in 1 2 3 4; do
+            echo "Unit test attempt ${attempt}/4"
+            if gradle :app:testDebugUnitTest --stacktrace; then
+              exit 0
+            fi
+            status=$?
+            if [ "$attempt" -lt 4 ]; then
+              echo "Gradle failed (possibly Maven Central rate limiting); retrying after backoff."
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
 
       - name: Build Debug APK
         id: build_apk
