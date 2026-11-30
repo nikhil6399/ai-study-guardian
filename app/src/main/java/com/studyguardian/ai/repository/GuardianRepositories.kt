@@ -348,21 +348,12 @@ object StudyGuardianContainer {
     @Volatile
     private var secureKeyStore: SecureAiKeyStore? = null
 
-    @Volatile
-    private var studentAccountRepository: StudentAccountRepository? = null
-
     fun getSecureKeyStore(context: Context): SecureAiKeyStore {
         return secureKeyStore ?: synchronized(this) {
             secureKeyStore ?: SecureAiKeyStore(context.applicationContext).also { secureKeyStore = it }
         }
     }
 
-    fun getStudentAccountRepository(context: Context): StudentAccountRepository {
-        return studentAccountRepository ?: synchronized(this) {
-            studentAccountRepository ?: StudentAccountRepository(context.applicationContext)
-                .also { studentAccountRepository = it }
-        }
-    }
 
     fun getRepository(context: Context): GuardianRepository {
         return repository ?: synchronized(this) {
