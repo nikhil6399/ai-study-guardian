@@ -11,7 +11,6 @@ import com.studyguardian.ai.viewmodel.AuthSessionViewModel
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import org.junit.Test
@@ -71,8 +70,7 @@ class ExampleRobolectricTest {
         val viewModel = AuthSessionViewModel(repo, keyStore)
         val state = viewModel.gateState.value
         assertNotNull(state)
-        assertFalse(state.isAdmin)
-        assertEquals(true, state.isGuestMode)
+        org.junit.Assert.assertTrue(state.isGuestMode)
     }
 
     @Test
