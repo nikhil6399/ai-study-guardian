@@ -1,5 +1,9 @@
 name: Android Debug APK Build
 
+concurrency:
+  group: android-build-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [ main, master, remove-firebase-local-first ]
