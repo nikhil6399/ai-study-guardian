@@ -79,12 +79,11 @@ class GuardianViewModelFactory(
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         val repo = StudyGuardianContainer.getRepository(application)
-        val accountRepo = StudyGuardianContainer.getStudentAccountRepository(application)
         val keyStore = StudyGuardianContainer.getSecureKeyStore(application)
         return when {
             modelClass.isAssignableFrom(MainViewModel::class.java) -> MainViewModel(application) as T
             modelClass.isAssignableFrom(AuthSessionViewModel::class.java) ->
-                AuthSessionViewModel(application, repo, accountRepo, keyStore) as T
+                AuthSessionViewModel(repo, keyStore) as T
             modelClass.isAssignableFrom(AiSettingsViewModel::class.java) ->
                 AiSettingsViewModel(keyStore, repo.aiService) as T
             modelClass.isAssignableFrom(DashboardViewModel::class.java) -> DashboardViewModel(application, repo) as T
@@ -97,7 +96,7 @@ class GuardianViewModelFactory(
             modelClass.isAssignableFrom(AnalyticsViewModel::class.java) -> AnalyticsViewModel(repo) as T
             modelClass.isAssignableFrom(ExamViewModel::class.java) -> ExamViewModel(repo) as T
             modelClass.isAssignableFrom(ProfileSettingsViewModel::class.java) ->
-                ProfileSettingsViewModel(repo, accountRepo) as T
+                ProfileSettingsViewModel(repo) as T
             modelClass.isAssignableFrom(AlarmViewModel::class.java) -> AlarmViewModel(application) as T
             modelClass.isAssignableFrom(MockTestViewModel::class.java) -> MockTestViewModel(repo) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
