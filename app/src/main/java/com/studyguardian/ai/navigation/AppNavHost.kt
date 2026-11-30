@@ -49,13 +49,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.studyguardian.ai.studytube.StudyTubeShortcutHelper
-import com.studyguardian.ai.ui.screens.AdminRouteScreen
 import com.studyguardian.ai.ui.screens.AiMockTestScreen
 import com.studyguardian.ai.ui.screens.AiScheduleGeneratorScreen
 import com.studyguardian.ai.ui.screens.AiTeacherScreen
 import com.studyguardian.ai.ui.screens.AnalyticsScreen
 import com.studyguardian.ai.ui.screens.ExamCountdownScreen
-import com.studyguardian.ai.ui.screens.FirebaseAccountScreen
+import com.studyguardian.ai.ui.screens.LocalStudentProfileScreen
 import com.studyguardian.ai.ui.screens.FocusTimerScreen
 import com.studyguardian.ai.ui.screens.GeminiApiSetupScreen
 import com.studyguardian.ai.ui.screens.HomeDashboardScreen
@@ -121,7 +120,7 @@ fun StudyGuardianAppShell(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDest = backStackEntry?.destination
-    val uidKey = sessionState.firebaseUid ?: "guest"
+    val uidKey = "local"
 
     LaunchedEffect(launchDestination, launchNonce) {
         when (launchDestination) {
@@ -288,20 +287,11 @@ fun StudyGuardianAppShell(
                                 onBack = { navController.popBackStack() }
                             )
                         }
-                        composable<AppRoute.FirebaseAccount> {
-                            FirebaseAccountScreen(
+                        composable<AppRoute.LocalProfile> {
+                            LocalStudentProfileScreen(
                                 sessionState = sessionState,
                                 onRefreshStatus = onRefreshSession,
                                 onSignOut = onSignOut,
-                                onSignInRequested = onSignInRequested,
-                                onOpenAdminDashboard = { navController.navigate(AppRoute.AdminDashboard) },
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-                        composable<AppRoute.AdminDashboard> {
-                            AdminRouteScreen(
-                                sessionState = sessionState,
-                                onRefreshStatus = onRefreshSession,
                                 onBack = { navController.popBackStack() }
                             )
                         }
